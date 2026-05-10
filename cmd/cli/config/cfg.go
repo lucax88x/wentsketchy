@@ -41,7 +41,7 @@ func ReadYaml() (*Cfg, error) {
 		return nil, fmt.Errorf("config: error getting home dir. %v", err)
 	}
 
-	yamlData, err := os.ReadFile(filepath.Join(dir, "config.yaml"))
+	yamlData, err := os.ReadFile(filepath.Join(dir, ".config", "sketchybar", "config.yaml"))
 
 	if err != nil {
 		//nolint:errorlint // no wrap

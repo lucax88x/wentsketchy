@@ -67,7 +67,7 @@ func (i BatteryItem) Init(
 				Right: settings.Sketchybar.IconPadding,
 			},
 		},
-		UpdateFreq: pointer(1), // This is for routine updates every 1 seconds
+		UpdateFreq: pointer(300), // Battery percentage changes slowly, 5m is fine. Events handle plug/unplug.
 		Updates:    "on",
 		Script:     updateEvent,
 	}

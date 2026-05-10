@@ -45,7 +45,7 @@ func (f FifoServer) Start(ctx context.Context) {
 		}
 	}()
 
-	f.logger.InfoContext(ctx, "server: starting FIFO server")
+	f.logger.DebugContext(ctx, "server: starting FIFO server")
 
 	// Retry mechanism for FIFO operations
 	maxRetries := 3
@@ -54,12 +54,12 @@ func (f FifoServer) Start(ctx context.Context) {
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		select {
 		case <-ctx.Done():
-			f.logger.InfoContext(ctx, "server: context cancelled before starting")
+			f.logger.DebugContext(ctx, "server: context cancelled before starting")
 			return
 		default:
 		}
 
-		f.logger.InfoContext(ctx, "server: attempting to start FIFO listener", 
+		f.logger.DebugContext(ctx, "server: attempting to start FIFO listener", 
 			slog.Int("attempt", attempt), 
 			slog.Int("maxRetries", maxRetries))
 
@@ -69,11 +69,11 @@ func (f FifoServer) Start(ctx context.Context) {
 				slog.Int("attempt", attempt))
 			
 			if attempt < maxRetries {
-				f.logger.InfoContext(ctx, "server: retrying FIFO listener", slog.Duration("delay", retryDelay))
+				f.logger.DebugContext(ctx, "server: retrying FIFO listener", slog.Duration("delay", retryDelay))
 				
 				select {
 				case <-ctx.Done():
-					f.logger.InfoContext(ctx, "server: context cancelled during retry delay")
+					f.logger.DebugContext(ctx, "server: context cancelled during retry delay")
 					return
 				case <-time.After(retryDelay):
 					continue
@@ -84,7 +84,7 @@ func (f FifoServer) Start(ctx context.Context) {
 				break
 			}
 		} else {
-			f.logger.InfoContext(ctx, "server: FIFO listener started successfully")
+			f.logger.DebugContext(ctx, "server: FIFO listener started successfully")
 			break
 		}
 	}
@@ -118,14 +118,14 @@ func (f FifoServer) startFifoListener(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			f.logger.InfoContext(ctx, "server: FIFO listener context cancelled")
+			f.logger.DebugContext(ctx, "server: FIFO listener context cancelled")
 			return ctx.Err()
 		case err := <-listenerDone:
 			if err != nil {
 				f.logger.ErrorContext(ctx, "server: FIFO listener error", slog.Any("error", err))
 				return err
 			}
-			f.logger.InfoContext(ctx, "server: FIFO listener completed normally")
+			f.logger.DebugContext(ctx, "server: FIFO listener completed normally")
 			return nil
 		case msg := <-ch:
 			// Handle message with error recovery
@@ -137,14 +137,22 @@ func (f FifoServer) startFifoListener(ctx context.Context) error {
 							slog.String("message", msg))
 					}
 				}()
-				f.handleWithRetry(ctx, msg)
+				// Parallelize non-sequential events to prevent bottlenecks
+				isAerospaceEvent := strings.HasPrefix(msg, events.AerospaceRefresh) || 
+				                    strings.HasPrefix(msg, events.WorkspaceChange)
+				
+				if isAerospaceEvent {
+					f.handleWithRetry(ctx, msg)
+				} else {
+					go f.handleWithRetry(ctx, msg)
+				}
 			}()
 		}
 	}
 }
 
 func (f FifoServer) runFallbackServer(ctx context.Context) {
-	f.logger.InfoContext(ctx, "server: running fallback server mode")
+	f.logger.DebugContext(ctx, "server: running fallback server mode")
 	
 	// Keep the server alive even if FIFO fails
 	ticker := time.NewTicker(time.Minute * 5) // Periodic health check
@@ -153,7 +161,7 @@ func (f FifoServer) runFallbackServer(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			f.logger.InfoContext(ctx, "server: fallback server context cancelled")
+			f.logger.DebugContext(ctx, "server: fallback server context cancelled")
 			return
 		case <-ticker.C:
 			func() {
@@ -204,7 +212,7 @@ func (f FifoServer) handleSafely(ctx context.Context, msg string) (err error) {
 	}()
 
 	if strings.HasPrefix(msg, "init") {
-		f.logger.InfoContext(ctx, "server: handling init message")
+		f.logger.DebugContext(ctx, "server: handling init message")
 		if err := f.config.Init(ctx); err != nil {
 			f.logger.ErrorContext(ctx, "server: init failed, but continuing", slog.Any("error", err))
 		}
@@ -212,7 +220,7 @@ func (f FifoServer) handleSafely(ctx context.Context, msg string) (err error) {
 	}
 
 	if strings.HasPrefix(msg, events.AerospaceRefresh) {
-		f.logger.InfoContext(ctx, "server: handling aerospace refresh")
+		f.logger.DebugContext(ctx, "server: handling aerospace refresh")
 		
 		f.aerospace.SingleFlightRefreshTree()
 
@@ -227,7 +235,7 @@ func (f FifoServer) handleSafely(ctx context.Context, msg string) (err error) {
 	}
 
 	if strings.HasPrefix(msg, "update") {
-		f.logger.InfoContext(ctx, "server: handling update message")
+		f.logger.DebugContext(ctx, "server: handling update message")
 		
 		args, err := args.FromEvent(msg)
 		if err != nil {
@@ -235,7 +243,7 @@ func (f FifoServer) handleSafely(ctx context.Context, msg string) (err error) {
 			return err
 		}
 
-		f.logger.InfoContext(ctx, "server: processing update",
+		f.logger.DebugContext(ctx, "server: processing update",
 			slog.String("name", args.Name),
 			slog.String("event", args.Event),
 			slog.String("info", args.Info))
@@ -248,7 +256,7 @@ func (f FifoServer) handleSafely(ctx context.Context, msg string) (err error) {
 	}
 
 	if strings.HasPrefix(msg, events.WorkspaceChange) {
-		f.logger.InfoContext(ctx, "server: handling workspace change")
+		f.logger.DebugContext(ctx, "server: handling workspace change")
 		
 		eventJSON, _ := strings.CutPrefix(msg, events.WorkspaceChange)
 		var data events.WorkspaceChangeEventInfo

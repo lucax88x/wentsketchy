@@ -566,7 +566,7 @@ func (item *AerospaceItem) handleBracketsAndSpacersSafely(
 
 func (item *AerospaceItem) createFallbackBatches(batches Batches, position sketchybar.Position) Batches {
 	// Create minimal fallback UI when everything fails
-	item.logger.InfoContext(context.Background(), "aerospace item: creating fallback batches")
+	item.logger.DebugContext(context.Background(), "aerospace item: creating fallback batches")
 	
 	defer func() {
 		if r := recover(); r != nil {
@@ -649,7 +649,7 @@ func (item *AerospaceItem) workspaceToSketchybar(
 ) (*sketchybar.ItemOptions, error) {
 	icon, hasIcon := icons.Workspace[workspaceID]
 	if !hasIcon {
-		item.logger.Info(
+		item.logger.Debug(
 			"could not find icon for app",
 			slog.String("app", workspaceID),
 		)
@@ -692,7 +692,7 @@ func (item *AerospaceItem) windowToSketchybar(
 ) *sketchybar.ItemOptions {
 	iconInfo, hasIcon := icons.App[windowApp]
 	if !hasIcon {
-		item.logger.Info(
+		item.logger.Debug(
 			"could not find icon for app",
 			slog.String("app", windowApp),
 		)

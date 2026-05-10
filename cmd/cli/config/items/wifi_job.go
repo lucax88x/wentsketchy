@@ -27,7 +27,7 @@ func (j *WifiJob) Start(ctx context.Context) {
 			if r := recover(); r != nil {
 				j.logger.ErrorContext(ctx, "wifi job: recovered from panic", slog.Any("panic", r))
 				time.Sleep(time.Second * 5)
-				j.logger.InfoContext(ctx, "wifi job: restarting after panic")
+				j.logger.DebugContext(ctx, "wifi job: restarting after panic")
 				j.Start(ctx)
 			}
 		}()

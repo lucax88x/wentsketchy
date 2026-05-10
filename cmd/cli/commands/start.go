@@ -61,11 +61,11 @@ func runStartCmd() runner.RunE {
 		startFifoWithRetry(ctx, di)
 
 		// Refresh aerospace tree - don't fail if it errors
-		di.Logger.InfoContext(ctx, "start: refresh aerospace tree")
+		di.Logger.DebugContext(ctx, "start: refresh aerospace tree")
 		di.Aerospace.SingleFlightRefreshTree()
 
 		// Initialize config with error handling
-		di.Logger.InfoContext(ctx, "start: config init")
+		di.Logger.DebugContext(ctx, "start: config init")
 		if err := di.Config.Init(ctx); err != nil {
 			di.Logger.ErrorContext(ctx, "start: config init failed, continuing anyway", slog.Any("error", err))
 		}
@@ -92,7 +92,7 @@ func startFifoWithRetry(ctx context.Context, di *wentsketchy.Wentsketchy) {
 	retryDelay := time.Second * 2
 
 	for attempt := 1; attempt <= maxRetries; attempt++ {
-		di.Logger.InfoContext(
+		di.Logger.DebugContext(
 			ctx,
 			"start: starting fifo",
 			slog.String("path", settings.FifoPath),
@@ -106,14 +106,14 @@ func startFifoWithRetry(ctx context.Context, di *wentsketchy.Wentsketchy) {
 				slog.Int("maxRetries", maxRetries))
 			
 			if attempt < maxRetries {
-				di.Logger.InfoContext(ctx, "start: retrying fifo start", slog.Duration("delay", retryDelay))
+				di.Logger.DebugContext(ctx, "start: retrying fifo start", slog.Duration("delay", retryDelay))
 				time.Sleep(retryDelay)
 				continue
 			} else {
 				di.Logger.ErrorContext(ctx, "start: fifo failed to start after all retries, continuing without fifo")
 			}
 		} else {
-			di.Logger.InfoContext(ctx, "start: fifo started successfully")
+			di.Logger.DebugContext(ctx, "start: fifo started successfully")
 			break
 		}
 	}
@@ -131,7 +131,7 @@ func runServerWithRecovery(
 		}
 	}()
 
-	di.Logger.InfoContext(ctx, "server: starting")
+	di.Logger.DebugContext(ctx, "server: starting")
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt)
@@ -155,9 +155,9 @@ func runServerWithRecovery(
 						}
 					}()
 					
-					di.Logger.InfoContext(cancelCtx, "server: starting server instance")
+					di.Logger.DebugContext(cancelCtx, "server: starting server instance")
 					di.Server.Start(cancelCtx)
-					di.Logger.InfoContext(cancelCtx, "server: server instance stopped")
+					di.Logger.DebugContext(cancelCtx, "server: server instance stopped")
 				}()
 				
 				// If server exits, wait a bit before restarting
@@ -165,7 +165,7 @@ func runServerWithRecovery(
 				case <-cancelCtx.Done():
 					return
 				case <-time.After(time.Second * 5):
-					di.Logger.InfoContext(cancelCtx, "server: restarting server after failure")
+					di.Logger.DebugContext(cancelCtx, "server: restarting server after failure")
 				}
 			}
 		}
@@ -195,7 +195,7 @@ func runJobsWithRecovery(
 		}
 	}()
 
-	di.Logger.InfoContext(ctx, "jobs: starting")
+	di.Logger.DebugContext(ctx, "jobs: starting")
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt)

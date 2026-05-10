@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -43,6 +44,7 @@ type Data struct {
 	tree               *Tree
 
 	refreshTree *singleflight.Group
+	mu          sync.RWMutex
 }
 
 func New(
@@ -60,9 +62,9 @@ func New(
 }
 
 func (data *Data) SingleFlightRefreshTree() {
-	data.logger.Info("aerospace: refreshing..")
+	data.logger.Debug("aerospace: refreshing..")
 	_, err, shared := data.refreshTree.Do("refresh-aerospace-tree", data.refreshAerospaceData)
-	data.logger.Info("aerospace: refreshed", slog.Bool("shared", shared))
+	data.logger.Debug("aerospace: refreshed", slog.Bool("shared", shared))
 
 	if err != nil {
 		data.logger.Error("aerospace: error while refreshing tree", slog.Any("err", err))
@@ -70,15 +72,23 @@ func (data *Data) SingleFlightRefreshTree() {
 }
 
 func (data *Data) GetTree() *Tree {
+	data.mu.RLock()
+	defer data.mu.RUnlock()
 	return data.tree
 }
 
 func (data *Data) GetPrevWorkspaceID() string {
+	data.mu.RLock()
+	defer data.mu.RUnlock()
 	return data.prevWorkspaceID
 }
 
 func (data *Data) GetFocusedWorkspaceID(ctx context.Context) string {
-	if data.focusedWorkspaceID == "" {
+	data.mu.RLock()
+	focusedID := data.focusedWorkspaceID
+	data.mu.RUnlock()
+
+	if focusedID == "" {
 		data.logger.InfoContext(ctx, "aerospace: no focused workspace, getting from aerospace")
 		focusedWorkspaceID, err := data.api.FocusedWorkspace(ctx)
 
@@ -88,20 +98,27 @@ func (data *Data) GetFocusedWorkspaceID(ctx context.Context) string {
 		}
 
 		data.SetFocusedWorkspaceID(focusedWorkspaceID)
+		return focusedWorkspaceID
 	}
 
-	return data.focusedWorkspaceID
+	return focusedID
 }
 
 func (data *Data) SetPrevWorkspaceID(workspaceID string) {
+	data.mu.Lock()
+	defer data.mu.Unlock()
 	data.prevWorkspaceID = workspaceID
 }
 
 func (data *Data) SetFocusedWorkspaceID(workspaceID string) {
+	data.mu.Lock()
+	defer data.mu.Unlock()
 	data.focusedWorkspaceID = workspaceID
 }
 
 func (data *Data) SetFocusedMonitorID(monitorID int) {
+	data.mu.Lock()
+	defer data.mu.Unlock()
 	if data.focusedMonitorID != 0 {
 		data.prevMonitorID = data.focusedMonitorID
 	}
@@ -109,7 +126,11 @@ func (data *Data) SetFocusedMonitorID(monitorID int) {
 }
 
 func (data *Data) GetFocusedMonitorID(ctx context.Context) int {
-	if data.focusedMonitorID == 0 {
+	data.mu.RLock()
+	focusedID := data.focusedMonitorID
+	data.mu.RUnlock()
+
+	if focusedID == 0 {
 		data.logger.InfoContext(ctx, "aerospace: no focused monitor, getting from aerospace")
 		focusedMonitorID, err := data.api.FocusedMonitor(ctx)
 
@@ -119,16 +140,21 @@ func (data *Data) GetFocusedMonitorID(ctx context.Context) int {
 		}
 
 		data.SetFocusedMonitorID(focusedMonitorID)
+		return focusedMonitorID
 	}
 
-	return data.focusedMonitorID
+	return focusedID
 }
 
 func (data *Data) SetFocusedApp(app string) {
+	data.mu.Lock()
+	defer data.mu.Unlock()
 	data.focusedApp = app
 }
 
 func (data *Data) GetFocusedApp() string {
+	data.mu.RLock()
+	defer data.mu.RUnlock()
 	return data.focusedApp
 }
 
@@ -173,10 +199,12 @@ func (data *Data) AllFullWindows(ctx context.Context) (IndexedFullWindows, error
 }
 
 func (data *Data) WindowsOfWorkspace(workspaceID string) []*Window {
-	workspace, found := data.tree.IndexedWorkspaces[workspaceID]
-	if !found {
+	data.mu.RLock()
+	defer data.mu.RUnlock()
+	if data.tree == nil {
 		return make([]*Window, 0)
 	}
+	workspace, _ := data.tree.IndexedWorkspaces[workspaceID]
 
 	windows := make([]*Window, 0, len(workspace.Windows))
 	for _, windowID := range workspace.Windows {
@@ -208,7 +236,7 @@ func (data *Data) refreshAerospaceData() (interface{}, error) {
 	start := time.Now()
 	defer func() {
 		elapsed := time.Since(start)
-		data.logger.Info("aerospace: refresh took", slog.Duration("elapsed", elapsed))
+		data.logger.Debug("aerospace: refresh took", slog.Duration("elapsed", elapsed))
 	}()
 
 	tree, err := data.treeBuilder.Build(ctx)
@@ -217,6 +245,8 @@ func (data *Data) refreshAerospaceData() (interface{}, error) {
 		return false, fmt.Errorf("aerospace: could not refresh tree. %w", err)
 	}
 
+	data.mu.Lock()
 	data.tree = tree
+	data.mu.Unlock()
 	return true, nil
 }

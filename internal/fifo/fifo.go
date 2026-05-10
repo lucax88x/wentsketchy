@@ -45,7 +45,7 @@ func (f *Reader) makeSureFifoExists(path string) error {
 	if err := syscall.Mkfifo(path, 0640); err != nil {
 		return fmt.Errorf("fifo: could not create fifo file: %w", err)
 	}
-	f.logger.InfoContext(context.Background(), "fifo: successfully created fifo file", slog.String("path", path))
+	f.logger.DebugContext(context.Background(), "fifo: successfully created fifo file", slog.String("path", path))
 	return nil
 }
 
@@ -78,20 +78,20 @@ func (f *Reader) Listen(
 		default:
 		}
 
-		f.logger.InfoContext(ctx, "fifo: attempting to open FIFO",
+		f.logger.DebugContext(ctx, "fifo: attempting to open FIFO",
 			slog.String("path", path),
 			slog.Int("attempt", attempt))
 
 		err := f.listenAttempt(ctx, path, ch)
 
 		if err == nil {
-			f.logger.InfoContext(ctx, "fifo: listen completed successfully")
+			f.logger.DebugContext(ctx, "fifo: listen completed successfully")
 			return nil
 		}
 
 		// Handle specific error types
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			f.logger.InfoContext(ctx, "fifo: context cancelled/timeout during listen")
+			f.logger.DebugContext(ctx, "fifo: context cancelled/timeout during listen")
 			return err
 		}
 
@@ -101,7 +101,7 @@ func (f *Reader) Listen(
 			slog.Int("maxRetries", maxRetries))
 
 		if attempt < maxRetries {
-			f.logger.InfoContext(ctx, "fifo: retrying listen", slog.Duration("delay", retryDelay))
+			f.logger.DebugContext(ctx, "fifo: retrying listen", slog.Duration("delay", retryDelay))
 
 			select {
 			case <-ctx.Done():
@@ -170,7 +170,7 @@ func (f *Reader) listenAttempt(
 
 			if readErr != nil {
 				if errors.Is(readErr, io.EOF) {
-					f.logger.InfoContext(ctx, "fifo: received EOF, stopping reader")
+					f.logger.DebugContext(ctx, "fifo: received EOF, stopping reader")
 					readerDone <- readErr
 					return
 				}
@@ -213,7 +213,7 @@ func (f *Reader) listenAttempt(
 			return ctx.Err()
 
 		case err := <-readerDone:
-			f.logger.InfoContext(ctx, "fifo: reader goroutine finished", slog.Any("error", err))
+			f.logger.DebugContext(ctx, "fifo: reader goroutine finished", slog.Any("error", err))
 			continueReading = false
 
 			f.ensureCloseWithTimeout(path, time.Second*5)
@@ -250,7 +250,7 @@ func (f *Reader) openFifoSafely(ctx context.Context, path string) (*os.File, err
 	// Check if FIFO exists before opening
 	if stat, err := os.Stat(path); err != nil {
 		if os.IsNotExist(err) {
-			f.logger.InfoContext(ctx, "fifo: FIFO doesn't exist, creating", slog.String("path", path))
+			f.logger.DebugContext(ctx, "fifo: FIFO doesn't exist, creating", slog.String("path", path))
 			if err := f.makeSureFifoExists(path); err != nil {
 				return nil, fmt.Errorf("fifo: could not create FIFO: %w", err)
 			}

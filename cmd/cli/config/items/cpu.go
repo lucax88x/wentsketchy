@@ -352,10 +352,9 @@ func (item CPUItem) getCPULoad() (*cpuLoad, error) {
 			item.logger.Error("cpu: recovered from panic in getCPULoad", slog.Any("panic", r))
 		}
 	}()
-	cmd := "top | head -n 4"
-	output, err := exec.Command("zsh", "-c", cmd).Output()
+	output, err := exec.Command("top", "-l", "1").Output()
 	if err != nil {
-		return &cpuLoad{}, fmt.Errorf("cpu: could not get top")
+		return &cpuLoad{}, fmt.Errorf("cpu: could not get top load: %w", err)
 	}
 
 	cpuRegexp := regexp.MustCompile(`(\d+\.\d+)% user, (\d+\.\d+)% sys, (\d+\.\d+)% idle`)

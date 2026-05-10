@@ -29,12 +29,12 @@ func (j *AerospaceJob) Start(ctx context.Context) {
 				j.logger.ErrorContext(ctx, "aerospace job: recovered from panic", slog.Any("panic", r))
 				// Restart the job after a panic
 				time.Sleep(time.Second * 5)
-				j.logger.InfoContext(ctx, "aerospace job: restarting after panic")
+				j.logger.DebugContext(ctx, "aerospace job: restarting after panic")
 				j.Start(ctx)
 			}
 		}()
 
-		j.logger.InfoContext(ctx, "aerospace job: starting")
+		j.logger.DebugContext(ctx, "aerospace job: starting")
 		
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
@@ -86,7 +86,7 @@ func (j *AerospaceJob) Start(ctx context.Context) {
 					} else {
 						// Success - reset failure counter
 						if consecutiveFailures > 0 {
-							j.logger.InfoContext(ctx, "aerospace job: refresh succeeded after failures", 
+							j.logger.DebugContext(ctx, "aerospace job: refresh succeeded after failures", 
 								slog.Int("previousFailures", consecutiveFailures))
 						}
 						consecutiveFailures = 0
@@ -94,7 +94,7 @@ func (j *AerospaceJob) Start(ctx context.Context) {
 				}()
 				
 			case <-ctx.Done():
-				j.logger.InfoContext(ctx, "aerospace job: stopping due to context cancellation")
+				j.logger.DebugContext(ctx, "aerospace job: stopping due to context cancellation")
 				return
 			}
 		}

@@ -34,11 +34,13 @@ func (i CalendarItem) Init(
 			i.logger.Error("calendar: recovered from panic in Init", slog.Any("panic", r))
 		}
 	}()
-	
-	// Use a simple shell script that updates the time directly
-	updateScript := `#!/bin/bash
-TIME=$(date "+%b %e %l:%M %p" | sed -e 's/  / /g')
-sketchybar --set "$NAME" label="$TIME"`
+
+	updateEvent, err := args.BuildEvent()
+
+	if err != nil {
+		i.logger.Error("calendar: could not generate update event", slog.Any("error", err))
+		return batches, nil
+	}
 
 	calendarItem := sketchybar.ItemOptions{
 		Display: "active",
@@ -60,9 +62,9 @@ sketchybar --set "$NAME" label="$TIME"`
 				Right: settings.Sketchybar.IconPadding,
 			},
 		},
-		UpdateFreq: pointer(1), // Update every minute
+		UpdateFreq: pointer(0), // Disable polling, handled by CalendarJob
 		Updates:    "on",
-		Script:     updateScript, // Use inline script for time updates
+		Script:     updateEvent,
 	}
 
 	batches = batch(batches, s("--add", "item", calendarItemName, position))
@@ -89,7 +91,7 @@ func (i CalendarItem) Update(
 		return batches, nil
 	}
 
-	if args.Event == events.SystemWoke {
+	if args.Event == events.SystemWoke || args.Event == events.Forced {
 		now := time.Now()
 		hour := now.Hour() % 12
 		if hour == 0 {

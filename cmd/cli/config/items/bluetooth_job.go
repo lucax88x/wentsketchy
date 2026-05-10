@@ -27,7 +27,7 @@ func (j *BluetoothJob) Start(ctx context.Context) {
 			if r := recover(); r != nil {
 				j.logger.ErrorContext(ctx, "bluetooth job: recovered from panic", slog.Any("panic", r))
 				time.Sleep(time.Second * 5)
-				j.logger.InfoContext(ctx, "bluetooth job: restarting after panic")
+				j.logger.DebugContext(ctx, "bluetooth job: restarting after panic")
 				j.Start(ctx)
 			}
 		}()

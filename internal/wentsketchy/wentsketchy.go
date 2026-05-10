@@ -116,8 +116,8 @@ func initialize(ctx context.Context, di *Wentsketchy, cfg *config.Cfg) error {
 	bluetoothJob.Start(ctx)
 	wifiJob := items.NewWifiJob(di.Logger, di.command, di.Sketchybar)
 	wifiJob.Start(ctx)
-	aerospaceJob := items.NewAerospaceJob(di.Logger, di.Config)
-	aerospaceJob.Start(ctx)
+	calendarJob := items.NewCalendarJob(di.Logger, di.Sketchybar)
+	calendarJob.Start(ctx)
 
 	return nil
 }

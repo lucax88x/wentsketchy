@@ -108,6 +108,31 @@ Macos may prompt you to allow the process to have access to bluetooth, if it doe
 
 This should allow wentsketchy to run persistently.
 
+## Event-Driven Integration (Hammerspoon)
+
+To minimize CPU usage and achieve instant updates, you can use Hammerspoon to notify `wentsketchy` about system changes instead of relying on periodic polling.
+
+Add the following to your `~/.hammerspoon/init.lua`:
+
+```lua
+-- Watch for WiFi status changes
+local wifiWatcher = hs.wifi.watcher.new(function()
+    hs.execute('echo "update args: {\\"name\\":\\"wifi\\", \\"event\\":\\"wifi_change\\"} info: {} ¬" > /tmp/wentsketchy')
+end):start()
+
+-- Watch for Bluetooth status changes
+local bluetoothWatcher = hs.bluetooth.watcher.new(function()
+    hs.execute('echo "update args: {\\"name\\":\\"bluetooth\\", \\"event\\":\\"bluetooth_change\\"} info: {} ¬" > /tmp/wentsketchy')
+end):start()
+
+-- Watch for Battery percentage and state changes
+local batteryWatcher = hs.battery.watcher.new(function()
+    hs.execute('echo "update args: {\\"name\\":\\"battery\\", \\"event\\":\\"power_source_change\\"} info: {} ¬" > /tmp/wentsketchy')
+end):start()
+```
+
+This ensures `wentsketchy` only processes updates when an actual change occurs.
+
 ## My Personal Changes
 
 Requires a few different fonts to render correctly:
