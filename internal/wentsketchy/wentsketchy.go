@@ -32,13 +32,14 @@ func NewWentsketchy(
 	ctx context.Context,
 	logger *slog.Logger,
 	clock clock.Clock,
+	cfg *config.Cfg,
 ) (*Wentsketchy, error) {
 	di := &Wentsketchy{
 		Logger: logger,
 		Clock:  clock,
 	}
 
-	err := initialize(ctx, di)
+	err := initialize(ctx, di, cfg)
 
 	if err != nil {
 		return nil, fmt.Errorf("init: could not initialize wentsketchy. %w", err)
@@ -47,13 +48,7 @@ func NewWentsketchy(
 	return di, nil
 }
 
-func initialize(ctx context.Context, di *Wentsketchy) error {
-	cfg, err := config.ReadYaml()
-
-	if err != nil {
-		//nolint:errorlint // no wrap
-		return fmt.Errorf("wentsketchy: could not initialize cfg from yaml. %v", err)
-	}
+func initialize(ctx context.Context, di *Wentsketchy, cfg *config.Cfg) error {
 
 	di.command = command.NewCommand(di.Logger)
 	di.aerospaceAPI = aerospace.NewAPI(di.Logger, di.command)
@@ -62,13 +57,18 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 
 	di.Sketchybar = sketchybar.NewAPI(di.Logger, di.command)
 
-	mainIcon := items.NewMainIconItem()
-	calendar := items.NewCalendarItem()
-	frontApp := items.NewFrontAppItem()
+	mainIcon := items.NewMainIconItem(di.Logger)
+	calendar := items.NewCalendarItem(di.Logger)
+	frontApp := items.NewFrontAppItem(di.Logger)
 	aerospace := items.NewAerospaceItem(di.Logger, di.Aerospace, di.Sketchybar)
 	battery := items.NewBatteryItem(di.Logger)
 	cpu := items.NewCPUItem(di.Logger, di.command)
 	sensors := items.NewSensorsItem(di.Logger, di.command)
+	volume := items.NewVolumeItem(di.Logger, di.command)
+	bluetooth := items.NewBluetoothItem(di.Logger, di.command)
+	wifi := items.NewWifiItem(di.Logger, di.command)
+	power := items.NewPowerItem(di.Logger, di.command)
+	media := items.NewMediaItem(di.Logger, di.command)
 
 	di.Config = config.NewConfig(
 		cfg,
@@ -82,6 +82,11 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 			"battery":   battery,
 			"cpu":       cpu,
 			"sensors":   sensors,
+			"volume":    volume,
+			"bluetooth": bluetooth,
+			"wifi":      wifi,
+			"power":     power,
+			"media":     media,
 		},
 		items.WentsketchyItems{
 			MainIcon:  mainIcon,
@@ -91,6 +96,11 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 			Battery:   battery,
 			CPU:       cpu,
 			Sensors:   sensors,
+			Volume:    volume,
+			Bluetooth: bluetooth,
+			Wifi:      wifi,
+			Power:     power,
+			Media:     media,
 		},
 	)
 
@@ -101,6 +111,13 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 		di.Fifo,
 		di.Aerospace,
 	)
+
+	bluetoothJob := items.NewBluetoothJob(di.Logger, di.command, di.Sketchybar)
+	bluetoothJob.Start(ctx)
+	wifiJob := items.NewWifiJob(di.Logger, di.command, di.Sketchybar)
+	wifiJob.Start(ctx)
+	calendarJob := items.NewCalendarJob(di.Logger, di.Sketchybar)
+	calendarJob.Start(ctx)
 
 	return nil
 }

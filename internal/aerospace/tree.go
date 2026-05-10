@@ -37,9 +37,9 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 		return nil, err
 	}
 
-	indexedMonitors := make(IndexedMonitors, 0)
-	indexedWorkspaces := make(IndexedWorkspaces, 0)
-	indexedWindows := make(IndexedWindows, 0)
+	indexedMonitors := make(IndexedMonitors, 4) // Common number of monitors
+	indexedWorkspaces := make(IndexedWorkspaces, len(fullWorkspaces))
+	indexedWindows := make(IndexedWindows, len(fullWindows))
 
 	for _, fullWorkspace := range fullWorkspaces {
 		_, foundWorkspace := indexedWorkspaces[fullWorkspace.ID]
@@ -86,9 +86,9 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 
 	sortWorkspaces(indexedMonitors)
 
-	branches := make([]*Branch, 0)
+	branches := make([]*Branch, 0, len(indexedMonitors))
 	for _, monitor := range indexedMonitors {
-		branchWorkspaces := make([]*WorkspaceWithWindowIDs, 0)
+		branchWorkspaces := make([]*WorkspaceWithWindowIDs, 0, len(monitor.Workspaces))
 
 		for _, workspaceID := range monitor.Workspaces {
 			workspace := indexedWorkspaces[workspaceID]

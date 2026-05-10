@@ -1,6 +1,14 @@
 ---
 left:
-  - main_icon
   - aerospace
+  - front_app
+
 right:
+  # - bluetooth
+  # - media
+  - volume
+  - wifi
+  - battery
   - calendar
+
+log_level: error

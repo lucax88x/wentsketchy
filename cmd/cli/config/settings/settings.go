@@ -24,6 +24,7 @@ type Settings struct {
 	ItemRadius          *int
 	ItemBackgroundColor string
 	ItemBorderColor     string
+	ItemBorderWidth     *int
 	IconPadding         *int
 	LabelColor          string
 	LabelFont           string
@@ -34,39 +35,42 @@ type Settings struct {
 	IconFontKind        string
 	IconFontSize        string
 	IconStripFont       string
+	BarBorderWidth      *int
 	Aerospace           AerospaceSettings
 }
 
 //nolint:gochecknoglobals // ok
 var Sketchybar = Settings{
-	BarBackgroundColor:  colors.WhiteA40,
-	BarHeight:           pointer(35),
+	BarBackgroundColor:  colors.Transparent,
+	BarHeight:           pointer(40),
 	BarMargin:           pointer(0),
-	BarTransitionTime:   "60",
-	ItemHeight:          pointer(25),
-	ItemSpacing:         pointer(12),
+	BarTransitionTime:   "0",
+	ItemHeight:          pointer(30),
+	ItemSpacing:         pointer(2),
 	ItemRadius:          pointer(45),
 	IconPadding:         pointer(12),
 	ItemBackgroundColor: colors.Transparent,
-	ItemBorderColor:     colors.White,
+	ItemBorderColor:     colors.WhiteA05,
+	ItemBorderWidth:     pointer(3),
 	LabelColor:          colors.White,
 	LabelFont:           FontLabel,
-	LabelFontKind:       "Semibold",
-	LabelFontSize:       "14.0",
+	LabelFontKind:       "Medium",
+	LabelFontSize:       "16.0",
 	IconColor:           colors.White,
 	IconFont:            FontIcon,
 	IconFontKind:        "Bold",
-	IconFontSize:        "16.0",
+	IconFontSize:        "18.0",
 	IconStripFont:       FontAppIcon,
+	BarBorderWidth:      pointer(0),
 	Aerospace: AerospaceSettings{
 		Padding:                         pointer(8),
-		WorkspaceBackgroundColor:        colors.WhiteA40,
-		WorkspaceColor:                  colors.Black1A40,
+		WorkspaceBackgroundColor:        colors.Transparent,
+		WorkspaceColor:                  colors.WhiteA05,
 		WorkspaceFocusedBackgroundColor: colors.White,
-		WorkspaceFocusedColor:           colors.Black1,
-		WindowColor:                     colors.WhiteA40,
+		WorkspaceFocusedColor:           colors.Black,
+		WindowColor:                     colors.WhiteA05,
 		WindowFocusedColor:              colors.White,
-		TransitionTime:                  "15",
+		TransitionTime:                  "5",
 	},
 }
 

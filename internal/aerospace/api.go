@@ -10,6 +10,7 @@ import (
 
 	"github.com/lucax88x/wentsketchy/internal/command"
 	"github.com/lucax88x/wentsketchy/internal/utils"
+	"time"
 )
 
 type MonitorID = int
@@ -43,9 +44,8 @@ func NewAPI(logger *slog.Logger, command *command.Command) API {
 }
 
 func (api realAPI) Monitors(ctx context.Context) ([]MonitorID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-monitors",
 		"--format",
 		monitorOutputFormat(),
@@ -59,9 +59,8 @@ func (api realAPI) Monitors(ctx context.Context) ([]MonitorID, error) {
 }
 
 func (api realAPI) FocusedMonitor(ctx context.Context) (MonitorID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-monitors",
 		"--focused",
 		"--format",
@@ -86,9 +85,8 @@ func (api realAPI) FocusedMonitor(ctx context.Context) (MonitorID, error) {
 }
 
 func (api realAPI) FullWorkspaces(ctx context.Context) ([]*FullWorkspace, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-workspaces",
 		"--monitor",
 		"all",
@@ -105,9 +103,8 @@ func (api realAPI) FullWorkspaces(ctx context.Context) ([]*FullWorkspace, error)
 }
 
 func (api realAPI) WorkspacesOfMonitor(ctx context.Context, monitorID int) ([]WorkspaceID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-workspaces",
 		"--monitor",
 		strconv.Itoa(monitorID),
@@ -123,9 +120,8 @@ func (api realAPI) WorkspacesOfMonitor(ctx context.Context, monitorID int) ([]Wo
 }
 
 func (api realAPI) FocusedWorkspace(ctx context.Context) (WorkspaceID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-workspaces",
 		"--focused",
 		"--format",
@@ -150,9 +146,8 @@ func (api realAPI) FocusedWorkspace(ctx context.Context) (WorkspaceID, error) {
 }
 
 func (api realAPI) WindowsOfWorkspace(ctx context.Context, workspaceID WorkspaceID) ([]*Window, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--workspace",
 		workspaceID,
@@ -172,9 +167,8 @@ func (api realAPI) WindowsOfWorkspace(ctx context.Context, workspaceID Workspace
 }
 
 func (api realAPI) WindowsOfMonitor(ctx context.Context, monitorID string) ([]*Window, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--monitor",
 		monitorID,
@@ -194,9 +188,8 @@ func (api realAPI) WindowsOfMonitor(ctx context.Context, monitorID string) ([]*W
 }
 
 func (api realAPI) FullWindows(ctx context.Context) ([]*FullWindow, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--all",
 		"--format",
@@ -222,9 +215,8 @@ func (api realAPI) FocusedMonitorWindows(ctx context.Context) ([]*Window, error)
 }
 
 func (api realAPI) FocusedWindow(ctx context.Context) (WindowID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--focused",
 		"--format",
@@ -356,4 +348,10 @@ func splitAndMapFullWorkspaces(output string) ([]*FullWorkspace, error) {
 			MonitorID: monitorID,
 		}, nil
 	})
+}
+func (api realAPI) run(ctx context.Context, arg ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	return api.command.Run(ctx, "aerospace", arg...)
 }

@@ -4,7 +4,10 @@ It provides a repo with building blocks for all the plugins to build complex set
 It supports handling between complex programs, such as aerospace, and yabai.
 
 demo:
-https://github.com/user-attachments/assets/4a238f9f-dd4a-4e7b-9a6f-e458564acca7
+<video src="https://github.com/user-attachments/assets/185e16bf-2dc2-411b-b78c-1147ddfd5474" controls width="600">
+  Your browser does not support the video tag. You can watch the video here: 
+    https://github.com/user-attachments/assets/185e16bf-2dc2-411b-b78c-1147ddfd5474542
+</video>
 
 today, it supports:
 
@@ -14,6 +17,9 @@ today, it supports:
 - cpu (rewrite of the helper from FelixKratz) in go
 - battery (one battery)
 - calendar
+- media
+- wifi
+- bluetooth
 
 ## faq
 
@@ -41,6 +47,21 @@ then use this .sketchybarrc to test
 
 ```shell
 #!/bin/bash
+pkill wentsketchy
+export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
+
+sketchybar --add item loading_indicator left \
+           --set loading_indicator label="loading bar..." 
+
+#Don't start the wentsketchy until System Events is ready
+until osascript -e 'tell application "System Events" to return true' &>/dev/null; do
+  sleep 1
+done
+
+#Extra 2 seconds of sleep just in case
+sleep 2
+
+sketchybar --remove loading_indicator
 
 "$HOME/bin/wentsketchy" start
 ```
@@ -60,16 +81,64 @@ and put in ~/.config/sketchybar/config.yaml the wentsketchy configuration
 ```yaml
 ---
 left:
-  - main_icon
   - aerospace
-right_notch:
   - front_app
+
 right:
-  - sensors
-  - cpu
+  - bluetooth
+  - volume
+  - wifi
   - battery
   - calendar
 ```
+
+Please note that starting wentsketchy from `.sketchybarrc` will not work on startup (something to do with terminal enviroments I think?) and will sporadically stall/quit. Follow the steps below to allow wentsketchy to run persistently.
+## To make the wentsketchy process run persistently:
+
+Change `YOUR_USERNAME` in `com.user.wentsketchy.plist` to your username:
+```shell
+<string>/Users/YOUR_USERNAME/bin/wentsketchy</string>
+```
+Then run:
+```
+cp com.user.wentsketchy.plist ~/Library/LaunchAgents/
+launchctl load com.user.wentsketchy.plist
+```
+Macos may prompt you to allow the process to have access to bluetooth, if it does, allow it, or the bluetooth item will not work.
+
+This should allow wentsketchy to run persistently.
+
+## Event-Driven Integration (Hammerspoon)
+
+To minimize CPU usage and achieve instant updates, you can use Hammerspoon to notify `wentsketchy` about system changes instead of relying on periodic polling.
+
+Add the following to your `~/.hammerspoon/init.lua`:
+
+```lua
+-- Watch for WiFi status changes
+local wifiWatcher = hs.wifi.watcher.new(function()
+    hs.execute('echo "update args: {\\"name\\":\\"wifi\\", \\"event\\":\\"wifi_change\\"} info: {} ¬" > /tmp/wentsketchy')
+end):start()
+
+-- Watch for Bluetooth status changes
+local bluetoothWatcher = hs.bluetooth.watcher.new(function()
+    hs.execute('echo "update args: {\\"name\\":\\"bluetooth\\", \\"event\\":\\"bluetooth_change\\"} info: {} ¬" > /tmp/wentsketchy')
+end):start()
+
+-- Watch for Battery percentage and state changes
+local batteryWatcher = hs.battery.watcher.new(function()
+    hs.execute('echo "update args: {\\"name\\":\\"battery\\", \\"event\\":\\"power_source_change\\"} info: {} ¬" > /tmp/wentsketchy')
+end):start()
+```
+
+This ensures `wentsketchy` only processes updates when an actual change occurs.
+
+## My Personal Changes
+
+Requires a few different fonts to render correctly:
+ - [SF Symbols](https://developer.apple.com/sf-symbols/)
+ - A nerd font
+ - sketchybar-app-font
 
 ### architecture
 
@@ -101,4 +170,4 @@ aerospace items will emit specific events, such as `aerospace-workspace-change +
   we have a front-app event from sketchybar, but no front-window events from anyone
   we can get the focused window, but no event to react to
 - click on window
-  we cannot select a window from aeropsace
+  we cannot select a window from aerospace
