@@ -113,6 +113,6 @@ func getYOffsetForMonitor(name string) int {
 	case strings.Contains(name, "LG HDR 4K"):
 		return 0
 	default:
-		return 3
+		return 6
 	}
 }

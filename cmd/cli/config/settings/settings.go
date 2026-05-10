@@ -51,7 +51,7 @@ var Sketchybar = Settings{
 	IconPadding:         pointer(12),
 	ItemBackgroundColor: colors.Transparent,
 	ItemBorderColor:     colors.WhiteA05,
-	ItemBorderWidth:     pointer(2),
+	ItemBorderWidth:     pointer(3),
 	LabelColor:          colors.White,
 	LabelFont:           FontLabel,
 	LabelFontKind:       "Medium",
