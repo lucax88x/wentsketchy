@@ -2,6 +2,9 @@ package commands
 
 import (
 	"context"
+	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
+	"github.com/lucax88x/wentsketchy/cmd/cli/runner"
+	"github.com/lucax88x/wentsketchy/internal/wentsketchy"
 	"log/slog"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/console"
@@ -13,20 +16,25 @@ func NewRootCmd(
 	ctx context.Context,
 	logger *slog.Logger,
 	viper *viper.Viper,
-	console *console.Console,
+	output *console.Console,
 ) *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:          "cli",
 		SilenceUsage: true,
 	}
 
-	rootCmd.SetOut(console.Stdout)
-	rootCmd.SetErr(console.Stderr)
+	rootCmd.SetOut(output.Stdout)
+	rootCmd.SetErr(output.Stderr)
 
 	configureRootCmdFlags(viper, rootCmd)
 
-	rootCmd.AddCommand(NewStartCmd(ctx, logger, viper, console))
+	rootCmd.AddCommand(NewStartCmd(ctx, logger, viper, output))
 
+	rootCmd.AddCommand(&cobra.Command{Use: "update", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, argv []string) error {
+		return runner.RunCmdE(ctx, logger, viper, output, argv, func(ctx context.Context, _ *console.Console, _ []string, di *wentsketchy.Wentsketchy) error {
+			return di.Config.Update(ctx, args.FromEnvironment())
+		})
+	}})
 	return rootCmd
 }
 

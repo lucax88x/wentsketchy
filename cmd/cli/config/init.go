@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
@@ -131,6 +132,7 @@ func (cfg *Config) initList(
 }
 
 func reverse(items []string) []string {
+	items = slices.Clone(items)
 	for left, right := 0, len(items)-1; left < right; left, right = left+1, right-1 {
 		items[left], items[right] = items[right], items[left]
 	}

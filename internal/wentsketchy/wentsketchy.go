@@ -10,8 +10,6 @@ import (
 	"github.com/lucax88x/wentsketchy/internal/aerospace"
 	"github.com/lucax88x/wentsketchy/internal/clock"
 	"github.com/lucax88x/wentsketchy/internal/command"
-	"github.com/lucax88x/wentsketchy/internal/fifo"
-	"github.com/lucax88x/wentsketchy/internal/server"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 )
 
@@ -19,8 +17,6 @@ type Wentsketchy struct {
 	Logger               *slog.Logger
 	Clock                clock.Clock
 	Config               *config.Config
-	Fifo                 *fifo.Reader
-	Server               *server.FifoServer
 	Sketchybar           sketchybar.API
 	Aerospace            aerospace.Aerospace
 	aerospaceTreeBuilder aerospace.TreeBuilder
@@ -92,14 +88,6 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 			CPU:       cpu,
 			Sensors:   sensors,
 		},
-	)
-
-	di.Fifo = fifo.NewFifoReader(di.Logger)
-	di.Server = server.NewFifoServer(
-		di.Logger,
-		di.Config,
-		di.Fifo,
-		di.Aerospace,
 	)
 
 	return nil

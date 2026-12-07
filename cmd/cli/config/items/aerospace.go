@@ -57,19 +57,7 @@ func (item AerospaceItem) Init(
 ) (Batches, error) {
 	item.position = position
 
-	batches, err := item.applyTree(ctx, batches, position)
-
-	if err != nil {
-		return batches, err
-	}
-
-	batches, err = checker(batches, position)
-
-	if err != nil {
-		return batches, err
-	}
-
-	return batches, nil
+	return item.applyTree(ctx, batches, position)
 }
 
 func (item AerospaceItem) Update(
@@ -119,7 +107,9 @@ func (item AerospaceItem) CheckTree(
 	ctx context.Context,
 	batches Batches,
 ) (Batches, error) {
-	item.aerospace.SingleFlightRefreshTree()
+	if err := item.aerospace.RefreshTree(ctx); err != nil {
+		return batches, err
+	}
 	tree := item.aerospace.GetTree()
 
 	focusedWorkspaceID := item.aerospace.GetFocusedWorkspaceID(ctx)
@@ -136,6 +126,7 @@ func (item AerospaceItem) CheckTree(
 
 				if found {
 					if currentWorkspaceID != workspace.Workspace {
+						item.windowIDs[windowID] = workspace.Workspace
 						item.logger.InfoContext(
 							ctx,
 							"aerospace: moving item to workspace",
@@ -351,33 +342,6 @@ func (item *AerospaceItem) addWindowToSketchybar(
 	batches = batch(batches, m(s("--set", sketchybarWindowID), windowItem.ToArgs()))
 
 	return batches, sketchybarWindowID
-}
-
-func checker(batches Batches, position sketchybar.Position) (Batches, error) {
-	updateEvent, err := args.BuildEvent()
-
-	if err != nil {
-		return batches, errors.New("aerospace: could not generate update event")
-	}
-
-	checkerItem := sketchybar.ItemOptions{
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-		Updates: "on",
-		Script:  updateEvent,
-	}
-
-	batches = batch(batches, s("--add", "item", aerospaceCheckerItemName, position))
-	batches = batch(batches, m(s("--set", aerospaceCheckerItemName), checkerItem.ToArgs()))
-	batches = batch(batches, s("--subscribe", aerospaceCheckerItemName,
-		events.DisplayChange,
-		events.SpaceWindowsChange,
-		events.SystemWoke,
-		events.FrontAppSwitched,
-	))
-
-	return batches, nil
 }
 
 type workspaceColors struct {

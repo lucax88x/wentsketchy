@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
-
-	"golang.org/x/sync/singleflight"
 )
 
 type Aerospace interface {
@@ -20,7 +18,7 @@ type Aerospace interface {
 	GetFocusedApp() string
 	SetFocusedApp(app string)
 
-	SingleFlightRefreshTree()
+	RefreshTree(ctx context.Context) error
 
 	FocusedMonitor(ctx context.Context) (MonitorID, error)
 	WindowsOfWorkspace(workspaceID string) []*Window
@@ -41,8 +39,6 @@ type Data struct {
 	focusedMonitorID   int
 	focusedApp         string
 	tree               *Tree
-
-	refreshTree *singleflight.Group
 }
 
 func New(
@@ -50,22 +46,11 @@ func New(
 	api API,
 	treeBuilder TreeBuilder,
 ) *Data {
-	var g singleflight.Group
+
 	return &Data{
 		logger:      logger,
 		api:         api,
 		treeBuilder: treeBuilder,
-		refreshTree: &g,
-	}
-}
-
-func (data *Data) SingleFlightRefreshTree() {
-	data.logger.Info("aerospace: refreshing..")
-	_, err, shared := data.refreshTree.Do("refresh-aerospace-tree", data.refreshAerospaceData)
-	data.logger.Info("aerospace: refreshed", slog.Bool("shared", shared))
-
-	if err != nil {
-		data.logger.Error("aerospace: error while refreshing tree", slog.Any("err", err))
 	}
 }
 
@@ -202,8 +187,7 @@ func (data *Data) FocusedWindow(ctx context.Context) (WindowID, error) {
 	return windowID, nil
 }
 
-func (data *Data) refreshAerospaceData() (interface{}, error) {
-	ctx := context.Background()
+func (data *Data) RefreshTree(ctx context.Context) error {
 
 	start := time.Now()
 	defer func() {
@@ -214,9 +198,9 @@ func (data *Data) refreshAerospaceData() (interface{}, error) {
 	tree, err := data.treeBuilder.Build(ctx)
 
 	if err != nil {
-		return false, fmt.Errorf("aerospace: could not refresh tree. %w", err)
+		return fmt.Errorf("aerospace: could not refresh tree. %w", err)
 	}
 
 	data.tree = tree
-	return true, nil
+	return nil
 }

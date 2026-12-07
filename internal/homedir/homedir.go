@@ -1,48 +1,17 @@
 package homedir
 
 import (
-	"errors"
 	"os"
+	"path/filepath"
 )
 
-//nolint:gochecknoglobals //ok
-var envKeys = []string{
-	"PWD",
-	"ALLUSERSAPPDATA",
-	"APPDATA",
-	"HOME",
-}
-
 func Get() (string, error) {
-	envHomeDir, exists := tryEnvs(envKeys)
-
-	if exists {
-		return envHomeDir, nil
+	if dir := os.Getenv("CONFIG_DIR"); dir != "" {
+		return dir, nil
 	}
-
-	return "", errors.New("homedir: could not provide homedir. %w")
-}
-
-func tryEnvs(envKeys []string) (string, bool) {
-	for _, envKey := range envKeys {
-		pathToTry, exists := os.LookupEnv(envKey)
-
-		if !exists {
-			continue
-		}
-
-		isOk := existsDir(pathToTry)
-
-		if isOk {
-			return pathToTry, true
-		}
+	if _, err := os.Stat("config.yaml"); err == nil {
+		return ".", nil
 	}
-
-	return "", false
-}
-
-func existsDir(directory string) bool {
-	_, err := os.Stat(directory)
-
-	return err == nil
+	home, err := os.UserHomeDir()
+	return filepath.Join(home, ".config", "sketchybar"), err
 }

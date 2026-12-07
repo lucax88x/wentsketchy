@@ -2,6 +2,7 @@ package aerospace
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sort"
 	"strconv"
@@ -73,12 +74,7 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 
 		workspace, foundWorkspace := indexedWorkspaces[fullWindow.WorkspaceID]
 		if !foundWorkspace {
-			t.logger.ErrorContext(
-				ctx,
-				"could not find workspace",
-				slog.String("workspace", fullWindow.WorkspaceID),
-				slog.Int("window", fullWindow.ID),
-			)
+			return nil, fmt.Errorf("workspace %q changed during window query", fullWindow.WorkspaceID)
 		}
 
 		workspace.Windows = append(workspace.Windows, fullWindow.ID)
