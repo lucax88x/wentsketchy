@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/colors"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/icons"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
@@ -26,10 +25,7 @@ func (i MainIconItem) Init(
 ) (Batches, error) {
 	mainIcon := sketchybar.ItemOptions{
 		Display: "active",
-		Padding: sketchybar.PaddingOptions{
-			Left:  settings.Sketchybar.ItemSpacing,
-			Right: pointer(0),
-		},
+		Padding: widgetPadding(),
 		Icon: sketchybar.ItemIconOptions{
 			Value: icons.Apple,
 			Color: sketchybar.ColorOptions{
@@ -37,7 +33,7 @@ func (i MainIconItem) Init(
 			},
 		},
 		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
+			Drawing: drawingOff,
 		},
 	}
 

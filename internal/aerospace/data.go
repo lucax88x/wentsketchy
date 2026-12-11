@@ -8,6 +8,7 @@ import (
 )
 
 type Aerospace interface {
+	Bindings(ctx context.Context) ([]Binding, error)
 	GetTree() *Tree
 	GetPrevWorkspaceID() string
 	SetPrevWorkspaceID(workspaceID string)
@@ -46,7 +47,6 @@ func New(
 	api API,
 	treeBuilder TreeBuilder,
 ) *Data {
-
 	return &Data{
 		logger:      logger,
 		api:         api,
@@ -64,11 +64,11 @@ func (data *Data) GetPrevWorkspaceID() string {
 
 func (data *Data) GetFocusedWorkspaceID(ctx context.Context) string {
 	if data.focusedWorkspaceID == "" {
-		data.logger.InfoContext(ctx, "aerospace: no focused workspace, getting from aerospace")
+		data.logger.DebugContext(ctx, "aerospace: no focused workspace, getting from aerospace")
 		focusedWorkspaceID, err := data.api.FocusedWorkspace(ctx)
 
 		if err != nil {
-			data.logger.ErrorContext(ctx, "aerospace: could not get focused workspace")
+			data.logger.ErrorContext(ctx, "aerospace: could not get focused workspace", "error", err)
 			return ""
 		}
 
@@ -95,11 +95,11 @@ func (data *Data) SetFocusedMonitorID(monitorID int) {
 
 func (data *Data) GetFocusedMonitorID(ctx context.Context) int {
 	if data.focusedMonitorID == 0 {
-		data.logger.InfoContext(ctx, "aerospace: no focused monitor, getting from aerospace")
+		data.logger.DebugContext(ctx, "aerospace: no focused monitor, getting from aerospace")
 		focusedMonitorID, err := data.api.FocusedMonitor(ctx)
 
 		if err != nil {
-			data.logger.ErrorContext(ctx, "aerospace: could not get focused monitor")
+			data.logger.ErrorContext(ctx, "aerospace: could not get focused monitor", "error", err)
 			return 0
 		}
 
@@ -188,11 +188,10 @@ func (data *Data) FocusedWindow(ctx context.Context) (WindowID, error) {
 }
 
 func (data *Data) RefreshTree(ctx context.Context) error {
-
 	start := time.Now()
 	defer func() {
 		elapsed := time.Since(start)
-		data.logger.Info("aerospace: refresh took", slog.Duration("elapsed", elapsed))
+		data.logger.DebugContext(ctx, "tree refreshed", slog.Duration("elapsed", elapsed))
 	}()
 
 	tree, err := data.treeBuilder.Build(ctx)

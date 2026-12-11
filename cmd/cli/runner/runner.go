@@ -17,7 +17,7 @@ type RunE func(context.Context, *console.Console, []string, *wentsketchy.Wentske
 func RunCmdE(
 	ctx context.Context,
 	logger *slog.Logger,
-	viper *viper.Viper,
+	_ *viper.Viper,
 	console *console.Console,
 	args []string,
 	run RunE,

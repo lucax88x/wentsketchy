@@ -35,6 +35,12 @@ func NewConfig(
 }
 
 func (cfg *Config) Init(ctx context.Context) error {
+	return cfg.InitSession(ctx, "")
+}
+
+// InitSession creates the ownership marker in the same batch as the widgets.
+// An empty marker initializes a bar without a persistent subscriber session.
+func (cfg *Config) InitSession(ctx context.Context, marker string) error {
 	var batches = make(items.Batches, 0)
 
 	batches, err := items.Defaults(batches)
@@ -43,7 +49,7 @@ func (cfg *Config) Init(ctx context.Context) error {
 		return fmt.Errorf("config: defaults %w", err)
 	}
 
-	batches, err = items.Bar(batches)
+	batches, err = items.Bar(batches, cfg.Cfg.Bar.TopmostMode())
 
 	if err != nil {
 		return fmt.Errorf("config: bar %w", err)
@@ -79,6 +85,10 @@ func (cfg *Config) Init(ctx context.Context) error {
 		return fmt.Errorf("config: right notch %w", err)
 	}
 
+	if marker != "" {
+		batches = append(batches, []string{"--add", "item", marker, "left", "--set", marker,
+			"drawing=off", "width=0", "updates=off", "script=", "click_script="})
+	}
 	err = cfg.sketchybar.Run(ctx, items.Flatten(batches...))
 
 	if err != nil {

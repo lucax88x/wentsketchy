@@ -6,6 +6,7 @@ type ItemOptions struct {
 	Background  BackgroundOptions
 	Border      BorderOptions
 	Padding     PaddingOptions
+	Drawing     string
 	Display     string
 	Space       string
 	Width       *int
@@ -27,6 +28,9 @@ func (opts ItemOptions) ToArgs() []string {
 	args = append(args, opts.Border.ToArgs(nil)...)
 	args = append(args, opts.Padding.ToArgs(nil)...)
 
+	if opts.Drawing != "" {
+		args = with(args, "drawing=%s", opts.Drawing)
+	}
 	if opts.Display != "" {
 		args = with(args, "display=%s", opts.Display)
 	}
@@ -102,6 +106,9 @@ type ItemLabelOptions struct {
 	Drawing   string
 	Value     string
 	Highlight string
+	Width     *int
+	YOffset   *int
+	Align     string
 }
 
 func (opts ItemLabelOptions) ToArgs() []string {
@@ -123,6 +130,15 @@ func (opts ItemLabelOptions) ToArgs() []string {
 	}
 	if opts.Drawing != "" {
 		args = with(args, "label.drawing=%s", opts.Drawing)
+	}
+	if opts.Width != nil {
+		args = with(args, "label.width=%d", *opts.Width)
+	}
+	if opts.YOffset != nil {
+		args = with(args, "label.y_offset=%d", *opts.YOffset)
+	}
+	if opts.Align != "" {
+		args = with(args, "label.align=%s", opts.Align)
 	}
 	return args
 }

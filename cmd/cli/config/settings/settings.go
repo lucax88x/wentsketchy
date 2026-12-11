@@ -9,6 +9,8 @@ type AerospaceSettings struct {
 	WorkspaceColor                  string
 	WorkspaceFocusedBackgroundColor string
 	WorkspaceFocusedColor           string
+	WorkspaceBorderColor            string
+	WorkspaceFocusedBorderColor     string
 	WindowColor                     string
 	WindowFocusedColor              string
 	TransitionTime                  string
@@ -24,6 +26,7 @@ type Settings struct {
 	ItemRadius          *int
 	ItemBackgroundColor string
 	ItemBorderColor     string
+	ItemBorderWidth     *int
 	IconPadding         *int
 	LabelColor          string
 	LabelFont           string
@@ -38,36 +41,44 @@ type Settings struct {
 }
 
 //nolint:gochecknoglobals // ok
-var Sketchybar = Settings{
-	BarBackgroundColor:  colors.WhiteA40,
-	BarHeight:           pointer(35),
-	BarMargin:           pointer(0),
-	BarTransitionTime:   "60",
-	ItemHeight:          pointer(25),
-	ItemSpacing:         pointer(12),
-	ItemRadius:          pointer(45),
-	IconPadding:         pointer(12),
-	ItemBackgroundColor: colors.Transparent,
-	ItemBorderColor:     colors.White,
-	LabelColor:          colors.White,
-	LabelFont:           FontLabel,
-	LabelFontKind:       "Semibold",
-	LabelFontSize:       "14.0",
-	IconColor:           colors.White,
-	IconFont:            FontIcon,
-	IconFontKind:        "Bold",
-	IconFontSize:        "16.0",
-	IconStripFont:       FontAppIcon,
-	Aerospace: AerospaceSettings{
-		Padding:                         pointer(8),
-		WorkspaceBackgroundColor:        colors.WhiteA40,
-		WorkspaceColor:                  colors.Black1A40,
-		WorkspaceFocusedBackgroundColor: colors.White,
-		WorkspaceFocusedColor:           colors.Black1,
-		WindowColor:                     colors.WhiteA40,
-		WindowFocusedColor:              colors.White,
-		TransitionTime:                  "15",
-	},
+var Sketchybar = Defaults()
+
+// Defaults returns a fresh settings value so configuration overrides cannot leak between loads.
+func Defaults() Settings {
+	return Settings{
+		BarBackgroundColor:  colors.WhiteA40,
+		BarHeight:           pointer(35),
+		BarMargin:           pointer(0),
+		BarTransitionTime:   "60",
+		ItemHeight:          pointer(25),
+		ItemSpacing:         pointer(6),
+		ItemRadius:          pointer(9),
+		IconPadding:         pointer(8),
+		ItemBackgroundColor: colors.Transparent,
+		ItemBorderColor:     colors.White,
+		ItemBorderWidth:     pointer(1),
+		LabelColor:          colors.White,
+		LabelFont:           FontLabel,
+		LabelFontKind:       "Semibold",
+		LabelFontSize:       "14.0",
+		IconColor:           colors.White,
+		IconFont:            FontIcon,
+		IconFontKind:        "Bold",
+		IconFontSize:        "16.0",
+		IconStripFont:       FontAppIcon,
+		Aerospace: AerospaceSettings{
+			Padding:                         pointer(6),
+			WorkspaceBackgroundColor:        colors.WhiteA40,
+			WorkspaceColor:                  colors.Black1A40,
+			WorkspaceFocusedBackgroundColor: colors.White,
+			WorkspaceFocusedColor:           colors.Black1,
+			WorkspaceBorderColor:            colors.WhiteA40,
+			WorkspaceFocusedBorderColor:     colors.White,
+			WindowColor:                     colors.WhiteA40,
+			WindowFocusedColor:              colors.Orange,
+			TransitionTime:                  "15",
+		},
+	}
 }
 
 func pointer(i int) *int {

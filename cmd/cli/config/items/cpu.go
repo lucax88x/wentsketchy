@@ -1,39 +1,35 @@
 package items
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"os/exec"
-	"regexp"
+	"math"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/colors"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/icons"
 	"github.com/lucax88x/wentsketchy/internal/command"
+	"github.com/lucax88x/wentsketchy/internal/cpustats"
+	"github.com/lucax88x/wentsketchy/internal/logging"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
-	"github.com/lucax88x/wentsketchy/internal/sketchybar/events"
 )
 
 type CPUItem struct {
-	logger  *slog.Logger
-	command *command.Command
+	logger   *slog.Logger
+	command  command.Runner
+	readLoad func(context.Context, command.Runner) (cpustats.Load, error)
 }
 
-func NewCPUItem(logger *slog.Logger, command *command.Command) CPUItem {
-	return CPUItem{
-		logger,
-		command,
-	}
+func NewCPUItem(logger *slog.Logger, runner command.Runner) CPUItem {
+	return CPUItem{logger: logger, command: runner, readLoad: cpustats.Read}
 }
 
 const cpuBracketName = "cpu.bracket"
-const cpuItemIconName = "cpu.icon"
 const cpuItemTopName = "cpu.top"
 const cpuItemPercentName = "cpu.percent"
 const cpuItemSysName = "cpu.sys"
@@ -45,330 +41,148 @@ func (i CPUItem) Init(
 	position sketchybar.Position,
 	batches Batches,
 ) (Batches, error) {
-	updateEvent, err := args.BuildEvent()
-
+	batches, err := initMetricCard(position, batches, metricCard{
+		name:    "cpu",
+		primary: cpuItemPercentName, secondary: cpuItemTopName, icon: icons.CPU, caption: "TOP PROCESS",
+		textWidth: 104, frequency: 4, callback: cpuItemPercentName, history: true,
+	})
 	if err != nil {
-		return batches, errors.New("cpu: could not generate update event")
+		return batches, err
 	}
-
-	cpuIconItem := sketchybar.ItemOptions{
-		Display: "active",
-		Icon: sketchybar.ItemIconOptions{
-			Value: icons.CPU,
-			Font: sketchybar.FontOptions{
-				Font: settings.FontIcon,
-			},
-			Padding: sketchybar.PaddingOptions{
-				Left:  settings.Sketchybar.IconPadding,
-				Right: pointer(*settings.Sketchybar.IconPadding / 2),
-			},
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
+	script, err := cpuProcessAction("toggle", 0)
+	if err != nil {
+		return batches, err
 	}
-
-	cpuTopItem := sketchybar.ItemOptions{
-		Display: "active",
-		Label: sketchybar.ItemLabelOptions{
-			Value: "",
-			Font: sketchybar.FontOptions{
-				Size: "8.0",
-			},
-		},
-		Icon: sketchybar.ItemIconOptions{
-			Drawing: "off",
-		},
-		Padding: sketchybar.PaddingOptions{
-			Right: settings.Sketchybar.ItemSpacing,
-		},
-		YOffset: pointer(4),
-		Width:   pointer(0),
+	for _, name := range []string{cpuItemPercentName, cpuItemTopName, cpuItemUserName, cpuItemSysName} {
+		batches = batch(batches, s("--set", name, "click_script="+script))
 	}
-	cpuPercentItem := sketchybar.ItemOptions{
-		Display: "active",
-		Padding: sketchybar.PaddingOptions{
-			Left:  pointer(10),
-			Right: settings.Sketchybar.ItemSpacing,
-		},
-		Label: sketchybar.ItemLabelOptions{
-			Value: "",
-			Font: sketchybar.FontOptions{
-				Size: "8.0",
-			},
-		},
-		Icon: sketchybar.ItemIconOptions{
-			Drawing: "off",
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-		YOffset: pointer(-6),
-		// Width:      pointer(0),
-		UpdateFreq: pointer(4),
-		Updates:    "on",
-		Script:     updateEvent,
-	}
-	cpuSysItem := sketchybar.GraphOptions{
-		Display: "active",
-		Width:   pointer(75),
-		Graph: sketchybar.ItemGraphOptions{
-			Color:     colors.Red,
-			FillColor: colors.Red,
-		},
-		Icon: sketchybar.ItemIconOptions{
-			Drawing: "off",
-		},
-		Label: sketchybar.ItemLabelOptions{
-			Drawing: "off",
-		},
-		YOffset: pointer(6),
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-			Height:  pointer(0),
-		},
-	}
-	cpuUserItem := sketchybar.GraphOptions{
-		Display: "active",
-		Width:   pointer(0),
-		Graph: sketchybar.ItemGraphOptions{
-			Color: settings.Sketchybar.ItemBackgroundColor,
-		},
-		Icon: sketchybar.ItemIconOptions{
-			Drawing: "off",
-		},
-		Label: sketchybar.ItemLabelOptions{
-			Drawing: "off",
-		},
-		YOffset: pointer(10),
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-			Height:  pointer(0),
-		},
-	}
-	cpuBracketItem := sketchybar.BracketOptions{
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "on",
-			Color: sketchybar.ColorOptions{
-				Color: settings.Sketchybar.ItemBackgroundColor,
-			},
-		},
-	}
-	cpuSpacerItem := sketchybar.ItemOptions{
-		Display: "active",
-		Label: sketchybar.ItemLabelOptions{
-			Value: "",
-		},
-		Padding: sketchybar.PaddingOptions{
-			Right: settings.Sketchybar.ItemSpacing,
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-	}
-
-	batches = batch(batches, s("--add", "item", cpuItemSpacerName, position))
-	batches = batch(batches, m(s("--set", cpuItemSpacerName), cpuSpacerItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "item", cpuItemTopName, position))
-	batches = batch(batches, m(s("--set", cpuItemTopName), cpuTopItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "item", cpuItemPercentName, position))
-	batches = batch(batches, m(s("--set", cpuItemPercentName), cpuPercentItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "graph", cpuItemUserName, position, "75"))
-	batches = batch(batches, m(s("--set", cpuItemUserName), cpuUserItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "graph", cpuItemSysName, position, "75"))
-	batches = batch(batches, m(s("--set", cpuItemSysName), cpuSysItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "item", cpuItemIconName, position))
-	batches = batch(batches, m(s("--set", cpuItemIconName), cpuIconItem.ToArgs()))
-
-	batches = batch(batches, s(
-		"--add",
-		"bracket",
-		cpuBracketName,
-		cpuItemIconName,
-		cpuItemTopName,
-		cpuItemPercentName,
-		cpuItemSysName,
-		cpuItemUserName,
-	))
-	batches = batch(batches, m(s("--set", cpuBracketName), cpuBracketItem.ToArgs()))
-
-	return batches, nil
+	return cpuProcessPopup().init(batches), nil
 }
 
 func (i CPUItem) Update(
 	ctx context.Context,
 	batches Batches,
 	_ sketchybar.Position,
-	args *args.In,
+	input *args.In,
 ) (Batches, error) {
-	if !isCPU(args.Name) {
+	if input.Name != cpuItemPercentName || !periodicEvent(input.Event) {
 		return batches, nil
 	}
-
-	if args.Event == events.Routine || args.Event == events.Forced {
-		topProcess, err := i.getTopProcess(ctx)
-
-		if err != nil {
-			return batches, err
-		}
-
-		cpuLoad, err := i.getCPULoad()
-
-		if err != nil {
-			return batches, err
-		}
-
-		cpuTopItem := sketchybar.ItemOptions{
-			Label: sketchybar.ItemLabelOptions{
-				Value: fmt.Sprintf("%.2f%% %s", topProcess.cpu, truncateString(topProcess.name, 8)),
-			},
-		}
-		cpuPercentItem := sketchybar.ItemOptions{
-			Label: sketchybar.ItemLabelOptions{
-				Value: fmt.Sprintf("%.2f%%", cpuLoad.sys+cpuLoad.user),
-			},
-		}
-
-		batches = batch(batches, s("--push", cpuItemSysName, fmt.Sprintf("%.2f", cpuLoad.sys/100)))
-		batches = batch(batches, s("--push", cpuItemUserName, fmt.Sprintf("%.2f", cpuLoad.user/100)))
-
-		batches = batch(batches, m(s("--set", cpuItemPercentName), cpuPercentItem.ToArgs()))
-		batches = batch(batches, m(s("--set", cpuItemTopName), cpuTopItem.ToArgs()))
+	collectCtx, cancel := context.WithTimeout(ctx, collectionTimeout)
+	defer cancel()
+	// The process query runs during the native counter sampling window.
+	type loadResult struct {
+		load cpustats.Load
+		err  error
 	}
-
-	return batches, nil
-}
-
-func isCPU(name string) bool {
-	return name == cpuItemPercentName
+	result := make(chan loadResult, 1)
+	go func() {
+		defer logging.Panic(collectCtx, i.logger.With("worker", "sampler"))
+		load, err := i.readLoad(collectCtx, i.command)
+		result <- loadResult{load, err}
+	}()
+	top, processErr := i.getTopProcess(collectCtx)
+	sampled := <-result
+	if ctx.Err() != nil {
+		return batches, ctx.Err()
+	}
+	topLabel, loadLabel := unavailable, unavailable
+	if processErr != nil {
+		i.logger.WarnContext(ctx, "cpu: process reading unavailable", "program", "ps", "operation", "top_process", "error", processErr)
+	} else {
+		topLabel = fmt.Sprintf("%s · %.0f%%", truncateString(top.name, 12), top.cpu)
+	}
+	if sampled.err == nil && !sampled.load.Valid() {
+		sampled.err = fmt.Errorf("cpu: invalid aggregate sample: user=%g system=%g idle=%g; expected percentages totaling 100",
+			sampled.load.User, sampled.load.System, sampled.load.Idle)
+	}
+	if sampled.err != nil {
+		i.logger.WarnContext(ctx, "cpu: aggregate reading unavailable", "operation", "aggregate_sample", "error", sampled.err)
+	} else {
+		loadLabel = fmt.Sprintf("%.0f%%", math.Min(100, sampled.load.System+sampled.load.User))
+		batches = batch(batches, s("--push", cpuItemSysName, fmt.Sprintf("%.2f", sampled.load.System/100)))
+		batches = batch(batches, s("--push", cpuItemUserName, fmt.Sprintf("%.2f", sampled.load.User/100)))
+	}
+	batches = setLabel(batches, cpuItemPercentName, loadLabel)
+	return setLabel(batches, cpuItemTopName, topLabel), nil
 }
 
 type process struct {
-	pid  int
-	cpu  float64
-	name string
-}
-
-func (item CPUItem) getProcesses(ctx context.Context) ([]*process, error) {
-	out, err := item.command.RunBufferized(ctx, "ps", "auxcr")
-
-	if err != nil {
-		return make([]*process, 0), errors.New("cpu: could not get processes")
-	}
-
-	processes := make([]*process, 0)
-	for {
-		line, err := out.ReadString('\n')
-
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-
-			return make([]*process, 0), fmt.Errorf("cpu: could not read line. %w", err)
-		}
-
-		if strings.HasPrefix(line, "USER") {
-			continue
-		}
-
-		tokens := strings.Split(line, " ")
-		ft := make([]string, 0)
-
-		for _, t := range tokens {
-			if t != "" && t != "\t" {
-				ft = append(ft, t)
-			}
-		}
-
-		pid, err := strconv.Atoi(ft[1])
-
-		if err != nil {
-			return make([]*process, 0), fmt.Errorf("cpu: could not parse pid from %s", line)
-		}
-
-		cpu, err := strconv.ParseFloat(ft[2], 64)
-
-		if err != nil {
-			return make([]*process, 0), fmt.Errorf("cpu: could not parse cpu, %s. %w", line, err)
-		}
-
-		name := ft[10]
-
-		if cpu > 0 {
-			processes = append(processes, &process{pid, cpu, name})
-		}
-	}
-
-	return processes, nil
+	pid    int
+	cpu    float64
+	memory float64
+	name   string
 }
 
 func (i CPUItem) getTopProcess(ctx context.Context) (*process, error) {
-	processes, err := i.getProcesses(ctx)
-
+	out, err := i.command.Run(ctx, "ps", "-A", "-r", "-c", "-o", "pid=,%cpu=,comm=")
 	if err != nil {
-		return nil, fmt.Errorf("cpu: could get processes. %w", err)
+		return nil, fmt.Errorf("cpu: process query: %w", err)
 	}
-
-	if len(processes) == 0 {
-		return nil, fmt.Errorf("cpu: no processes found. %w", err)
-	}
-
-	return processes[0], nil
+	return parseTopProcess(out)
 }
 
-type cpuLoad struct {
-	user float32
-	sys  float32
-	idle float32
-}
-
-func (item CPUItem) getCPULoad() (*cpuLoad, error) {
-	cmd := "top | head -n 4"
-	output, err := exec.Command("zsh", "-c", cmd).Output()
+func parseTopProcess(out string) (*process, error) {
+	var top process
+	found := false
+	err := scanProcesses(out, false, func(candidate process) {
+		if !found || candidate.cpu > top.cpu {
+			top, found = candidate, true
+		}
+	})
 	if err != nil {
-		return &cpuLoad{}, fmt.Errorf("cpu: could not get top")
+		return nil, err
 	}
-
-	cpuRegexp := regexp.MustCompile(`(\d+\.\d+)% user, (\d+\.\d+)% sys, (\d+\.\d+)% idle`)
-
-	matches := cpuRegexp.FindStringSubmatch(string(output))
-
-	if len(matches) != 4 {
-		return nil, errors.New("cpu: could not get cpu load, not enough matches")
+	if !found {
+		return nil, errors.New("cpu: no valid processes")
 	}
-
-	user, err1 := strconv.ParseFloat(matches[1], 32)
-	sys, err2 := strconv.ParseFloat(matches[2], 32)
-	idle, err3 := strconv.ParseFloat(matches[3], 32)
-
-	// Check for parsing errors
-	if err1 != nil || err2 != nil || err3 != nil {
-		return nil, fmt.Errorf("cpu: error parsing CPU usage values")
-	}
-
-	// Convert to float32
-	userCPU := float32(user)
-	sysCPU := float32(sys)
-	idleCPU := float32(idle)
-
-	return &cpuLoad{
-		userCPU,
-		sysCPU,
-		idleCPU,
-	}, nil
+	return &top, nil
 }
 
-func truncateString(s string, maxLen int) string {
-	if len(s) > maxLen {
-		return fmt.Sprintf("%s...", s[:maxLen])
+func scanProcesses(out string, memory bool, accept func(process)) error {
+	scanner := bufio.NewScanner(strings.NewReader(out))
+	columns := 2
+	if memory {
+		columns = 3
 	}
-	return s
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		fields := strings.Fields(line)
+		if len(fields) <= columns {
+			continue
+		}
+		pid, pidErr := strconv.Atoi(fields[0])
+		percent, cpuErr := strconv.ParseFloat(fields[1], 64)
+		if pidErr != nil || cpuErr != nil || pid < 0 || !finite(percent) || percent < 0 {
+			continue
+		}
+		var ram float64
+		if memory {
+			var err error
+			ram, err = strconv.ParseFloat(fields[2], 64)
+			if err != nil || !finite(ram) || ram < 0 {
+				continue
+			}
+		}
+		name := line
+		for range columns {
+			end := strings.IndexFunc(name, unicode.IsSpace)
+			name = strings.TrimSpace(name[end:])
+		}
+		accept(process{pid: pid, cpu: percent, memory: ram, name: name})
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("cpu: read processes: %w", err)
+	}
+	return nil
+}
+
+func truncateString(value string, maxLen int) string {
+	runes := []rune(value)
+	if len(runes) > maxLen {
+		return string(runes[:maxLen]) + "..."
+	}
+	return value
 }
 
 var _ WentsketchyItem = (*CPUItem)(nil)

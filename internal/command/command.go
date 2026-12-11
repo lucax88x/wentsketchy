@@ -3,11 +3,19 @@ package command
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os/exec"
 	"time"
+
+	"github.com/lucax88x/wentsketchy/internal/logging"
 )
+
+// Runner executes a program with the caller's cancellation context.
+type Runner interface {
+	Run(ctx context.Context, name string, arg ...string) (string, error)
+}
 
 type Command struct {
 	logger *slog.Logger
@@ -21,34 +29,32 @@ func NewCommand(logger *slog.Logger) *Command {
 
 func (c Command) Run(ctx context.Context, name string, arg ...string) (string, error) {
 	start := time.Now()
-	defer func() {
-		elapsed := time.Since(start)
-		c.logger.DebugContext(ctx, "command: took", slog.String("name", name), slog.Duration("elapsed", elapsed))
-	}()
-
 	cmd := exec.CommandContext(ctx, name, arg...)
-
-	// fmt.Println(fmt.Sprintf("%s %v", cmd.Path, cmd.Args))
-
+	cmd.WaitDelay = time.Second
+	var stderr logging.Capture
+	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-
-	if err != nil {
-		//nolint:errorlint // no wrap
-		return "", fmt.Errorf("could not run command '%s'. %v", fmt.Sprintf("%s %v", cmd.Path, cmd.Args), err)
+	operation, outcome := "", "success"
+	if len(arg) > 0 {
+		operation = arg[0]
 	}
-
+	if err != nil {
+		outcome = "error"
+	}
+	exitCode := -1
+	if cmd.ProcessState != nil {
+		exitCode = cmd.ProcessState.ExitCode()
+	}
+	c.logger.DebugContext(ctx, "external command completed", "program", name, "operation", operation,
+		"duration_ms", float64(time.Since(start).Microseconds())/1000, "outcome", outcome,
+		"exit_code", exitCode)
+	if err != nil {
+		return "", fmt.Errorf("run %s %s: %w; stderr=%q", name, operation, errors.Join(ctx.Err(), err), stderr.String())
+	}
 	return string(out), nil
 }
 
 func (c Command) RunBufferized(ctx context.Context, name string, arg ...string) (bytes.Buffer, error) {
-	cmd := exec.CommandContext(ctx, name, arg...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	err := cmd.Run()
-
-	if err != nil {
-		return bytes.Buffer{}, fmt.Errorf("could not run command %w", err)
-	}
-
-	return out, nil
+	out, err := c.Run(ctx, name, arg...)
+	return *bytes.NewBufferString(out), err
 }

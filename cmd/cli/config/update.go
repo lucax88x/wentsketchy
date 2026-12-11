@@ -69,10 +69,10 @@ func (cfg *Config) updateList(
 			batches, err = item.Update(ctx, batches, position, args)
 
 			if err != nil {
-				return batches, fmt.Errorf("init: error while init %s. %w", itemName, err)
+				return batches, fmt.Errorf("update: widget %s: %w", itemName, err)
 			}
 		} else {
-			return batches, fmt.Errorf("init: did not find %s", itemName)
+			return batches, fmt.Errorf("update: did not find widget %s", itemName)
 		}
 	}
 	return batches, nil

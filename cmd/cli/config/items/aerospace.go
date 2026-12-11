@@ -3,7 +3,6 @@ package items
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -24,21 +23,23 @@ type AerospaceItem struct {
 	aerospace  aerospace.Aerospace
 	sketchybar sketchybar.API
 
-	position  sketchybar.Position
-	windowIDs map[aerospace.WindowID]aerospace.WorkspaceID
+	helpEnabled bool
+	position    sketchybar.Position
+	windowIDs   map[aerospace.WindowID]aerospace.WorkspaceID
 }
 
 func NewAerospaceItem(
 	logger *slog.Logger,
 	aerospace aerospace.Aerospace,
 	sketchybarAPI sketchybar.API,
-) AerospaceItem {
-	return AerospaceItem{
-		logger,
-		aerospace,
-		sketchybarAPI,
-		sketchybar.PositionLeft,
-		make(map[int]string, 0),
+) *AerospaceItem {
+	return &AerospaceItem{
+		logger:      logger,
+		aerospace:   aerospace,
+		sketchybar:  sketchybarAPI,
+		helpEnabled: true,
+		position:    sketchybar.PositionLeft,
+		windowIDs:   make(map[int]string),
 	}
 }
 
@@ -50,17 +51,21 @@ const spacerItemPrefix = "aerospace.spacer"
 
 const AerospaceName = aerospaceCheckerItemName
 
-func (item AerospaceItem) Init(
+func (item *AerospaceItem) Init(
 	ctx context.Context,
 	position sketchybar.Position,
 	batches Batches,
 ) (Batches, error) {
 	item.position = position
 
-	return item.applyTree(ctx, batches, position)
+	batches = item.applyTree(ctx, batches, position)
+	if !item.helpEnabled {
+		return batches, nil
+	}
+	return initAerospaceHelp(batches, position)
 }
 
-func (item AerospaceItem) Update(
+func (item *AerospaceItem) Update(
 	ctx context.Context,
 	batches Batches,
 	position sketchybar.Position,
@@ -70,6 +75,9 @@ func (item AerospaceItem) Update(
 
 	if !isAerospace(args.Name) {
 		return batches, nil
+	}
+	if item.aerospace.GetTree() == nil {
+		return item.CheckTree(ctx, batches)
 	}
 
 	var err error
@@ -84,16 +92,12 @@ func (item AerospaceItem) Update(
 		batches = item.handleWorkspaceChange(ctx, batches, data.Prev, data.Focused)
 	}
 
-	if args.Event == events.SpaceWindowsChange {
+	if args.Event == events.SpaceWindowsChange || args.Event == events.DisplayChange {
 		batches, err = item.CheckTree(ctx, batches)
 
 		if err != nil {
 			return batches, err
 		}
-	}
-
-	if args.Event == events.DisplayChange {
-		batches = item.handleDisplayChange(batches)
 	}
 
 	if args.Event == events.FrontAppSwitched {
@@ -103,18 +107,22 @@ func (item AerospaceItem) Update(
 	return batches, err
 }
 
-func (item AerospaceItem) CheckTree(
+func (item *AerospaceItem) CheckTree(
 	ctx context.Context,
 	batches Batches,
 ) (Batches, error) {
+	initial := item.aerospace.GetTree() == nil
 	if err := item.aerospace.RefreshTree(ctx); err != nil {
 		return batches, err
+	}
+	if initial {
+		return item.applyTree(ctx, batches, item.position), nil
 	}
 	tree := item.aerospace.GetTree()
 
 	focusedWorkspaceID := item.aerospace.GetFocusedWorkspaceID(ctx)
 
-	var aggregatedErr error
+	changedWorkspaces := make(map[aerospace.WorkspaceID]bool)
 	for _, monitor := range tree.Monitors {
 		for _, workspace := range monitor.Workspaces {
 			isFocusedWorkspace := workspace.Workspace == focusedWorkspaceID
@@ -126,8 +134,10 @@ func (item AerospaceItem) CheckTree(
 
 				if found {
 					if currentWorkspaceID != workspace.Workspace {
+						changedWorkspaces[currentWorkspaceID] = true
+						changedWorkspaces[workspace.Workspace] = true
 						item.windowIDs[windowID] = workspace.Workspace
-						item.logger.InfoContext(
+						item.logger.DebugContext(
 							ctx,
 							"aerospace: moving item to workspace",
 							slog.Int("window.id", window.ID),
@@ -142,19 +152,22 @@ func (item AerospaceItem) CheckTree(
 							getSketchybarWorkspaceID(workspace.Workspace),
 						))
 					}
+					windowItem := item.windowDisplayOptions(isFocusedWorkspace, monitor.DisplayID)
+					batches = batch(batches, m(s("--set", getSketchybarWindowID(windowID)), windowItem.ToArgs()))
 				} else {
+					changedWorkspaces[workspace.Workspace] = true
 					var sketchybarWindowID string
 					batches, sketchybarWindowID = item.addWindowToSketchybar(
 						batches,
 						item.position,
 						isFocusedWorkspace,
-						monitor.Monitor,
+						monitor.DisplayID,
 						workspace.Workspace,
 						window.ID,
 						window.App,
 					)
 
-					item.logger.InfoContext(
+					item.logger.DebugContext(
 						ctx,
 						"aerospace: added item to workspace",
 						slog.Int("window.id", window.ID),
@@ -174,15 +187,51 @@ func (item AerospaceItem) CheckTree(
 		}
 	}
 
-	for windowID := range item.windowIDs {
+	batches = item.removeMissingWindows(batches, tree, changedWorkspaces)
+	batches = item.reconcileWorkspaceLayout(batches, tree)
+	return item.reconcileWorkspaceBrackets(batches, tree, focusedWorkspaceID, changedWorkspaces), nil
+}
+
+func (item AerospaceItem) removeMissingWindows(
+	batches Batches,
+	tree *aerospace.Tree,
+	changedWorkspaces map[aerospace.WorkspaceID]bool,
+) Batches {
+	for windowID, workspaceID := range item.windowIDs {
 		_, found := tree.IndexedWindows[windowID]
 
 		if !found {
+			changedWorkspaces[workspaceID] = true
 			batches = item.removeWindow(batches, windowID)
 		}
 	}
 
-	return batches, aggregatedErr
+	return batches
+}
+
+func (item AerospaceItem) reconcileWorkspaceBrackets(
+	batches Batches,
+	tree *aerospace.Tree,
+	focusedWorkspaceID string,
+	changedWorkspaces map[aerospace.WorkspaceID]bool,
+) Batches {
+	for _, monitor := range tree.Monitors {
+		for _, workspace := range monitor.Workspaces {
+			isFocusedWorkspace := workspace.Workspace == focusedWorkspaceID
+			if changedWorkspaces[workspace.Workspace] {
+				batches = batch(batches, s("--remove", getSketchybarBracketID(workspace.Workspace)))
+				windowIDs := make([]string, len(workspace.Windows))
+				for i, windowID := range workspace.Windows {
+					windowIDs[i] = getSketchybarWindowID(windowID)
+				}
+				batches = item.addWorkspaceBracket(batches, isFocusedWorkspace, workspace.Workspace, windowIDs)
+			} else {
+				bracket := item.workspaceBracketOptions(isFocusedWorkspace, len(workspace.Windows))
+				batches = batch(batches, m(s("--set", getSketchybarBracketID(workspace.Workspace)), bracket.ToArgs()))
+			}
+		}
+	}
+	return batches
 }
 
 func (item AerospaceItem) handleFrontAppSwitched(
@@ -201,24 +250,18 @@ func (item AerospaceItem) handleFrontAppSwitched(
 
 func (item AerospaceItem) workspaceToSketchybar(
 	isFocusedWorkspace bool,
-	monitorsCount int,
-	monitorID int,
+	displayID int,
 	workspaceID string,
-) (*sketchybar.ItemOptions, error) {
-	icon, hasIcon := icons.Workspace[workspaceID]
-
-	if !hasIcon {
-		item.logger.Info(
-			"could not find icon for app",
-			slog.String("app", workspaceID),
-		)
-		return nil, fmt.Errorf("could not find icon for workspace %s", workspaceID)
+) *sketchybar.ItemOptions {
+	icon := icons.Workspace[workspaceID]
+	if icon == "" {
+		icon = workspaceID
 	}
 
 	colors := item.getWorkspaceColors(isFocusedWorkspace)
 
 	return &sketchybar.ItemOptions{
-		Display: item.getSketchybarDisplayIndex(monitorsCount, monitorID),
+		Display: strconv.Itoa(displayID),
 		Padding: sketchybar.PaddingOptions{
 			Left:  pointer(0),
 			Right: pointer(0),
@@ -240,19 +283,19 @@ func (item AerospaceItem) workspaceToSketchybar(
 			},
 		},
 		ClickScript: fmt.Sprintf(`aerospace workspace "%s"`, workspaceID),
-	}, nil
+	}
 }
 
 func (item *AerospaceItem) windowToSketchybar(
 	isFocusedWorkspace bool,
-	monitorID aerospace.MonitorID,
+	displayID int,
 	workspaceID aerospace.WorkspaceID,
 	windowApp string,
 ) *sketchybar.ItemOptions {
-	icon, hasIcon := icons.App[windowApp]
+	icon, hasIcon := icons.LookupApp(windowApp)
 
 	if !hasIcon {
-		item.logger.Info(
+		item.logger.Debug(
 			"could not find icon for app",
 			slog.String("app", windowApp),
 		)
@@ -261,10 +304,11 @@ func (item *AerospaceItem) windowToSketchybar(
 
 	windowVisibility := item.getWindowVisibility(isFocusedWorkspace)
 	itemOptions := &sketchybar.ItemOptions{
-		Display: strconv.Itoa(monitorID),
+		Drawing: windowVisibility.show,
+		Display: strconv.Itoa(displayID),
 		Width:   windowVisibility.width,
 		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
+			Drawing: drawingOff,
 		},
 		Icon: sketchybar.ItemIconOptions{
 			Drawing: windowVisibility.show,
@@ -273,7 +317,7 @@ func (item *AerospaceItem) windowToSketchybar(
 			},
 			Font: sketchybar.FontOptions{
 				Font: settings.FontAppIcon,
-				Kind: "Regular",
+				Kind: fontStyleRegular,
 				Size: "14.0",
 			},
 			Padding: sketchybar.PaddingOptions{
@@ -322,14 +366,14 @@ func (item *AerospaceItem) addWindowToSketchybar(
 	batches Batches,
 	position sketchybar.Position,
 	isFocusedWorkspace bool,
-	monitorID aerospace.MonitorID,
+	displayID int,
 	workspaceID aerospace.WorkspaceID,
 	windowID aerospace.WindowID,
 	windowApp string,
 ) (Batches, string) {
 	windowItem := item.windowToSketchybar(
 		isFocusedWorkspace,
-		monitorID,
+		displayID,
 		workspaceID,
 		windowApp,
 	)
@@ -347,20 +391,24 @@ func (item *AerospaceItem) addWindowToSketchybar(
 type workspaceColors struct {
 	backgroundColor string
 	color           string
+	borderColor     string
 }
 
 func (item AerospaceItem) getWorkspaceColors(isFocusedWorkspace bool) workspaceColors {
 	backgroundColor := settings.Sketchybar.Aerospace.WorkspaceBackgroundColor
 	color := settings.Sketchybar.Aerospace.WorkspaceColor
+	borderColor := settings.Sketchybar.Aerospace.WorkspaceBorderColor
 
 	if isFocusedWorkspace {
 		backgroundColor = settings.Sketchybar.Aerospace.WorkspaceFocusedBackgroundColor
 		color = settings.Sketchybar.Aerospace.WorkspaceFocusedColor
+		borderColor = settings.Sketchybar.Aerospace.WorkspaceFocusedBorderColor
 	}
 
 	return workspaceColors{
 		backgroundColor,
 		color,
+		borderColor,
 	}
 }
 
@@ -371,6 +419,18 @@ type windowVisibility struct {
 	focusedColor string
 }
 
+func (item AerospaceItem) windowDisplayOptions(isFocusedWorkspace bool, displayID int) sketchybar.ItemOptions {
+	visibility := item.getWindowVisibility(isFocusedWorkspace)
+	return sketchybar.ItemOptions{
+		Drawing: visibility.show,
+		Display: strconv.Itoa(displayID),
+		Width:   visibility.width,
+		Icon: sketchybar.ItemIconOptions{
+			Drawing: visibility.show,
+		},
+	}
+}
+
 func (item AerospaceItem) getWindowVisibility(isFocusedWorkspace bool) *windowVisibility {
 	width := pointer(32)
 	show := "on"
@@ -379,9 +439,7 @@ func (item AerospaceItem) getWindowVisibility(isFocusedWorkspace bool) *windowVi
 
 	if !isFocusedWorkspace {
 		width = pointer(0)
-		show = "off"
-		color = colors.Transparent
-		focusedColor = colors.Transparent
+		show = drawingOff
 	}
 
 	return &windowVisibility{
@@ -432,13 +490,7 @@ func (item AerospaceItem) handleWorkspaceChange(
 			))
 
 			sketchybarBracketID := getSketchybarBracketID(workspace.Workspace)
-			bracketItem := sketchybar.BracketOptions{
-				Background: sketchybar.BackgroundOptions{
-					Border: sketchybar.BorderOptions{
-						Color: colors.backgroundColor,
-					},
-				},
-			}
+			bracketItem := item.workspaceBracketOptions(isFocusedWorkspace, len(workspace.Windows))
 
 			batches = batch(batches, m(
 				s(
@@ -454,14 +506,7 @@ func (item AerospaceItem) handleWorkspaceChange(
 			for _, window := range workspace.Windows {
 				sketchybarWindowID := getSketchybarWindowID(window)
 
-				windowVisibility := item.getWindowVisibility(isFocusedWorkspace)
-				windowItem := &sketchybar.ItemOptions{
-					Display: strconv.Itoa(monitor.Monitor),
-					Width:   windowVisibility.width,
-					Icon: sketchybar.ItemIconOptions{
-						Drawing: windowVisibility.show,
-					},
-				}
+				windowItem := item.windowDisplayOptions(isFocusedWorkspace, monitor.DisplayID)
 
 				batches = batch(batches, m(
 					s(
@@ -479,65 +524,30 @@ func (item AerospaceItem) handleWorkspaceChange(
 	return batches
 }
 
-func (item AerospaceItem) getSketchybarDisplayIndex(
-	monitorCount int,
-	monitorID aerospace.MonitorID,
-) string {
-	result := monitorID + 1
-
-	// fmt.Printf("%d ==  %d\n", result, monitorCount)
-
-	if result >= monitorCount {
-		result = 1
+func (item AerospaceItem) workspaceBracketOptions(isFocusedWorkspace bool, windowCount int) sketchybar.BracketOptions {
+	drawing := drawingOff
+	if isFocusedWorkspace && windowCount > 0 {
+		drawing = "on"
 	}
-
-	return strconv.Itoa(result)
-}
-
-func (item AerospaceItem) handleDisplayChange(batches Batches) Batches {
-	tree := item.aerospace.GetTree()
-
-	for _, monitor := range tree.Monitors {
-		for _, workspace := range monitor.Workspaces {
-			sketchybarWorkspaceID := getSketchybarWorkspaceID(workspace.Workspace)
-
-			workspaceItem := &sketchybar.ItemOptions{
-				Display: item.getSketchybarDisplayIndex(len(tree.Monitors), monitor.Monitor),
-			}
-
-			batches = batch(batches, m(s("--set", sketchybarWorkspaceID), workspaceItem.ToArgs()))
-
-			for _, windowID := range workspace.Windows {
-				sketchybarWindowID := getSketchybarWindowID(windowID)
-
-				windowItem := &sketchybar.ItemOptions{
-					Display: item.getSketchybarDisplayIndex(len(tree.Monitors), monitor.Monitor),
-				}
-
-				batches = batch(batches, m(s("--set", sketchybarWindowID), windowItem.ToArgs()))
-			}
-		}
+	return sketchybar.BracketOptions{
+		Background: withFrameGeometry(sketchybar.BackgroundOptions{
+			Drawing: drawing,
+			Border: sketchybar.BorderOptions{
+				Color: item.getWorkspaceColors(isFocusedWorkspace).borderColor,
+			},
+		}),
 	}
-
-	return batches
 }
 
 func (item *AerospaceItem) addWorkspaceBracket(
 	batches Batches,
+	isFocusedWorkspace bool,
 	workspaceID string,
 	sketchybarWindowIDs []string,
 ) Batches {
-	workspaceBracketItem := sketchybar.BracketOptions{
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "on",
-			Border: sketchybar.BorderOptions{
-				Color: settings.Sketchybar.Aerospace.WorkspaceBackgroundColor,
-			},
-			Color: sketchybar.ColorOptions{
-				Color: colors.Transparent,
-			},
-		},
-	}
+	workspaceBracketItem := item.workspaceBracketOptions(isFocusedWorkspace, len(sketchybarWindowIDs))
+	// Color animations re-enable SketchyBar backgrounds, so set the transparent fill only on creation.
+	workspaceBracketItem.Background.Color.Color = colors.Transparent
 
 	sketchybarSpaceID := getSketchybarWorkspaceID(workspaceID)
 	sketchybarBracketID := getSketchybarBracketID(workspaceID)
@@ -561,14 +571,11 @@ func (item *AerospaceItem) addWorkspaceBracket(
 func (item *AerospaceItem) addWorkspaceSpacer(
 	batches Batches,
 	workspaceID string,
+	displayID int,
 	position sketchybar.Position,
 ) Batches {
-	workspaceSpacerItem := sketchybar.ItemOptions{
-		Width: settings.Sketchybar.ItemSpacing,
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-	}
+	workspaceSpacerItem := widgetSpacerOptions()
+	workspaceSpacerItem.Display = strconv.Itoa(displayID)
 
 	sketchybarSpacerID := getSketchybarSpacerID(workspaceID)
 	batches = batch(batches, s(
@@ -589,14 +596,17 @@ func (item *AerospaceItem) applyTree(
 	ctx context.Context,
 	batches Batches,
 	position sketchybar.Position,
-) (Batches, error) {
+) Batches {
 	tree := item.aerospace.GetTree()
+	if tree == nil {
+		return batches
+	}
 	focusedSpaceID := item.aerospace.GetFocusedWorkspaceID(ctx)
 
 	aerospaceSpacerItem := sketchybar.ItemOptions{
-		Width: settings.Sketchybar.ItemSpacing,
+		Width: pointer(0), // Ordering anchor; each workspace already owns its trailing gap.
 		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
+			Drawing: drawingOff,
 		},
 	}
 
@@ -612,7 +622,6 @@ func (item *AerospaceItem) applyTree(
 		sketchybarSpacerID,
 	), aerospaceSpacerItem.ToArgs()))
 
-	var aggregatedErr error
 	for _, monitor := range tree.Monitors {
 		item.logger.DebugContext(ctx, "monitor", slog.Int("monitor", monitor.Monitor))
 
@@ -627,17 +636,11 @@ func (item *AerospaceItem) applyTree(
 			)
 
 			sketchybarSpaceID := getSketchybarWorkspaceID(workspace.Workspace)
-			workspaceSpace, err := item.workspaceToSketchybar(
+			workspaceSpace := item.workspaceToSketchybar(
 				isFocusedWorkspace,
-				len(tree.Monitors),
-				monitor.Monitor,
+				monitor.DisplayID,
 				workspace.Workspace,
 			)
-
-			if err != nil {
-				aggregatedErr = errors.Join(aggregatedErr, err)
-				continue
-			}
 
 			batches = batch(batches, s("--add", "item", sketchybarSpaceID, position))
 			batches = batch(batches, m(s("--set", sketchybarSpaceID), workspaceSpace.ToArgs()))
@@ -658,7 +661,7 @@ func (item *AerospaceItem) applyTree(
 					batches,
 					position,
 					isFocusedWorkspace,
-					monitor.Monitor,
+					monitor.DisplayID,
 					workspace.Workspace,
 					window.ID,
 					window.App,
@@ -666,12 +669,12 @@ func (item *AerospaceItem) applyTree(
 				sketchybarWindowIDs[i] = sketchybarWindowID
 			}
 
-			batches = item.addWorkspaceBracket(batches, workspace.Workspace, sketchybarWindowIDs)
-			batches = item.addWorkspaceSpacer(batches, workspace.Workspace, position)
+			batches = item.addWorkspaceBracket(batches, isFocusedWorkspace, workspace.Workspace, sketchybarWindowIDs)
+			batches = item.addWorkspaceSpacer(batches, workspace.Workspace, monitor.DisplayID, position)
 		}
 	}
 
-	return batches, aggregatedErr
+	return item.reconcileWorkspaceLayout(batches, tree)
 }
 
 func (item *AerospaceItem) highlightWindows(

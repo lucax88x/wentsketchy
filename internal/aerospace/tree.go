@@ -43,6 +43,9 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 	indexedWindows := make(IndexedWindows, 0)
 
 	for _, fullWorkspace := range fullWorkspaces {
+		if fullWorkspace.DisplayID <= 0 {
+			return nil, fmt.Errorf("workspace %q has invalid display ID %d", fullWorkspace.ID, fullWorkspace.DisplayID)
+		}
 		_, foundWorkspace := indexedWorkspaces[fullWorkspace.ID]
 		if !foundWorkspace {
 			indexedWorkspaces[fullWorkspace.ID] = &WorkspaceWithWindowIDs{
@@ -54,11 +57,14 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 		monitor, foundMonitor := indexedMonitors[fullWorkspace.MonitorID]
 		if !foundMonitor {
 			monitor = &MonitorWithWorkspaceIDs{
-				fullWorkspace.MonitorID,
-				make([]WorkspaceID, 0),
+				Monitor: fullWorkspace.MonitorID, DisplayID: fullWorkspace.DisplayID,
+				Workspaces: make([]WorkspaceID, 0),
 			}
 
 			indexedMonitors[fullWorkspace.MonitorID] = monitor
+		}
+		if monitor.DisplayID != fullWorkspace.DisplayID {
+			return nil, fmt.Errorf("monitor %d changed display ID during workspace query", monitor.Monitor)
 		}
 
 		if !containsString(monitor.Workspaces, fullWorkspace.ID) {
@@ -97,11 +103,13 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 
 		branch := &Branch{
 			Monitor:    monitor.Monitor,
+			DisplayID:  monitor.DisplayID,
 			Workspaces: branchWorkspaces,
 		}
 
 		branches = append(branches, branch)
 	}
+	sort.Slice(branches, func(i, j int) bool { return branches[i].Monitor < branches[j].Monitor })
 
 	return &Tree{
 		branches,
@@ -166,11 +174,13 @@ type Tree struct {
 
 type Branch struct {
 	Monitor    MonitorID
+	DisplayID  int
 	Workspaces []*WorkspaceWithWindowIDs
 }
 
 type MonitorWithWorkspaceIDs struct {
 	Monitor    MonitorID
+	DisplayID  int
 	Workspaces []WorkspaceID
 }
 

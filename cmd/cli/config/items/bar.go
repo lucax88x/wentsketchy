@@ -5,7 +5,7 @@ import (
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 )
 
-func Bar(batches Batches) (Batches, error) {
+func Bar(batches Batches, topmost sketchybar.Topmost) (Batches, error) {
 	bar := sketchybar.BarOptions{
 		Position: "top",
 		Height:   settings.Sketchybar.BarHeight,
@@ -15,9 +15,9 @@ func Bar(batches Batches) (Batches, error) {
 			Right: pointer(8),
 			Left:  pointer(8),
 		},
-		Topmost:       "off",
+		Topmost:       topmost,
 		Sticky:        "on",
-		Shadow:        "off",
+		Shadow:        drawingOff,
 		FontSmoothing: "on",
 		Color: sketchybar.ColorOptions{
 			Color: settings.Sketchybar.BarBackgroundColor,

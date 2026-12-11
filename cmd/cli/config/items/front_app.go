@@ -33,10 +33,7 @@ func (i FrontAppItem) Init(
 
 	frontAppItem := sketchybar.ItemOptions{
 		Display: "active",
-		Padding: sketchybar.PaddingOptions{
-			Left:  settings.Sketchybar.ItemSpacing,
-			Right: settings.Sketchybar.ItemSpacing,
-		},
+		Padding: widgetPadding(),
 		Icon: sketchybar.ItemIconOptions{
 			Background: sketchybar.BackgroundOptions{
 				Drawing: "on",
@@ -68,7 +65,7 @@ func (i FrontAppItem) Init(
 }
 
 func (i FrontAppItem) Update(
-	ctx context.Context,
+	_ context.Context,
 	batches Batches,
 	_ sketchybar.Position,
 	args *args.In,

@@ -1,5 +1,14 @@
 package sketchybar
 
+// Topmost selects the bar's window level.
+type Topmost string
+
+const (
+	TopmostOff    Topmost = "off"
+	TopmostOn     Topmost = "on"
+	TopmostWindow Topmost = "window"
+)
+
 type BarOptions struct {
 	Padding       PaddingOptions
 	Color         ColorOptions
@@ -12,7 +21,7 @@ type BarOptions struct {
 	Sticky        string
 	YOffset       *int
 	Margin        *int
-	Topmost       string
+	Topmost       Topmost
 }
 
 func (opts BarOptions) ToArgs() []string {

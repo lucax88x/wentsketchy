@@ -3,9 +3,11 @@ package setup
 import (
 	"context"
 	"log/slog"
+	"os"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/commands"
 	"github.com/lucax88x/wentsketchy/cmd/cli/console"
+	"github.com/lucax88x/wentsketchy/internal/logging"
 	"github.com/spf13/viper"
 )
 
@@ -13,12 +15,10 @@ func NewCliExecutor(viper *viper.Viper, console *console.Console) ProgramExecuto
 	return func(ctx context.Context, logger *slog.Logger) error {
 		rootCmd := commands.NewRootCmd(ctx, logger, viper, console)
 
-		err := rootCmd.Execute()
-
-		if err != nil {
-			logger.ErrorContext(ctx, "cli: failed to execute command", slog.Any("error", err))
+		// Attribute flag and argument errors too, before Cobra invokes its hooks.
+		if cmd, _, err := rootCmd.Find(os.Args[1:]); err == nil {
+			logging.SetInvocation(logger, cmd.Name())
 		}
-
-		return err
+		return rootCmd.ExecuteContext(ctx)
 	}
 }

@@ -36,23 +36,21 @@ func Defaults(batches [][]string) ([][]string, error) {
 				Left:  pointer(0),
 			},
 		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing:      "on",
-			Height:       settings.Sketchybar.ItemHeight,
-			CornerRadius: settings.Sketchybar.ItemRadius,
+		Background: withFrameGeometry(sketchybar.BackgroundOptions{
+			Drawing: "on",
+			Height:  settings.Sketchybar.ItemHeight,
 			Color: sketchybar.ColorOptions{
 				Color: settings.Sketchybar.ItemBackgroundColor,
 			},
 			Border: sketchybar.BorderOptions{
 				Color: settings.Sketchybar.ItemBorderColor,
-				Width: pointer(2),
 			},
 			Padding: sketchybar.PaddingOptions{
 				Right: pointer(0),
 				Left:  pointer(0),
 			},
-		},
-		Updates:     "off",
+		}),
+		Updates:     drawingOff,
 		ScrollTexts: "on",
 	}
 

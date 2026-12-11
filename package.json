@@ -5,7 +5,7 @@
   "scripts": {
     "build": "go build -o ./bin/cli ./cmd/cli/main.go",
     "clean": "go clean",
-    "cp": "bun run build && cp ./bin/cli $HOME/bin/wentsketchy",
+    "cp": "bun run build && install -S -m 755 ./bin/cli \"$HOME/bin/wentsketchy\"",
     "dev": "go run cmd/cli/main.go",
     "format": "gofmt -l .",
     "format:fix": "gofmt -w",
@@ -19,9 +19,12 @@
     "test:coverage": "go test ./... -coverprofile=coverage.out",
     "test:integration": "go test -v -run Integration ./...",
     "test:integration:pretty": "go test -v -json -run Integration ./... | gotestfmt",
+    "test:native": "sh scripts/test-native.sh",
     "test:unit": "go test -v -run Unit ./...",
     "test:unit:pretty": "go test -v -json -run Unit ./... | gotestfmt",
-    "vet": "go vet"
+    "vet": "go vet",
+    "wifi:build": "sh scripts/build-wifi-helper.sh",
+    "wifi:install": "sh scripts/build-wifi-helper.sh --install"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.3.0",

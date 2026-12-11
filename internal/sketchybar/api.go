@@ -8,10 +8,14 @@ import (
 	"strings"
 
 	"github.com/lucax88x/wentsketchy/internal/command"
+	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar/query"
 )
 
 type API interface {
+	PopupVisible(ctx context.Context, name string) (bool, error)
+	PopupToken(ctx context.Context, name string) (string, error)
+	ItemBounds(ctx context.Context, name string) ([]popupwatch.Rect, error)
 	QueryBar(ctx context.Context) (query.Bar, error)
 	Run(ctx context.Context, arg []string) error
 }
@@ -21,7 +25,7 @@ type realAPI struct {
 	command *command.Command
 }
 
-func NewAPI(logger *slog.Logger, command *command.Command) realAPI {
+func NewAPI(logger *slog.Logger, command *command.Command) API {
 	return realAPI{
 		logger,
 		command,
@@ -54,18 +58,14 @@ func (api realAPI) QueryBar(ctx context.Context) (query.Bar, error) {
 
 func (api realAPI) run(ctx context.Context, arg ...string) (string, error) {
 	if len(arg) == 0 {
-		// api.logger.InfoContext(ctx, "sketchybar: no commands, skipping")
 		return "", nil
 	}
 
 	out, err := api.command.Run(ctx, "sketchybar", flattenAndFix(arg)...)
 
 	if err != nil {
-		api.logger.ErrorContext(ctx, out)
 		return "", fmt.Errorf("sketchybar: error while running. %w", err)
 	}
-
-	// api.logger.InfoContext(ctx, out)
 
 	return out, nil
 }
@@ -79,4 +79,69 @@ func flattenAndFix(slices ...[]string) []string {
 		}
 	}
 	return result
+}
+
+// PopupVisible reads the visibility owned by SketchyBar, rather than caching it in callbacks.
+func (api realAPI) PopupVisible(ctx context.Context, name string) (bool, error) {
+	out, err := api.run(ctx, "--query", name)
+	if err != nil {
+		return false, err
+	}
+	var item struct {
+		Popup struct {
+			Drawing string `json:"drawing"`
+		} `json:"popup"`
+	}
+	if err := json.Unmarshal([]byte(out), &item); err != nil {
+		return false, fmt.Errorf("sketchybar: decode popup: %w", err)
+	}
+	return item.Popup.Drawing == "on", nil
+}
+
+// PopupToken reads a pending load's generation from the non-polling body item.
+func (api realAPI) PopupToken(ctx context.Context, name string) (string, error) {
+	out, err := api.run(ctx, "--query", name+".body")
+	if err != nil {
+		return "", err
+	}
+	var item struct {
+		Scripting struct {
+			Script string `json:"script"`
+		} `json:"scripting"`
+	}
+	if err := json.Unmarshal([]byte(out), &item); err != nil {
+		return "", fmt.Errorf("sketchybar: decode popup generation: %w", err)
+	}
+	return strings.TrimPrefix(item.Scripting.Script, ": "), nil
+}
+
+// ItemBounds returns real native windows, excluding inactive display placeholders.
+func (api realAPI) ItemBounds(ctx context.Context, name string) ([]popupwatch.Rect, error) {
+	out, err := api.run(ctx, "--query", name)
+	if err != nil {
+		return nil, err
+	}
+	return DecodeItemBounds([]byte(out))
+}
+
+// DecodeItemBounds decodes the item query shared by native and isolated bars.
+func DecodeItemBounds(data []byte) ([]popupwatch.Rect, error) {
+	var item struct {
+		Bounds map[string]struct {
+			Origin [2]float64 `json:"origin"`
+			Size   [2]float64 `json:"size"`
+		} `json:"bounding_rects"`
+	}
+	if err := json.Unmarshal(data, &item); err != nil {
+		return nil, fmt.Errorf("sketchybar: decode item bounds: %w", err)
+	}
+	var result []popupwatch.Rect
+	for _, bounds := range item.Bounds {
+		if bounds.Size[0] <= 0 || bounds.Size[1] <= 1 || bounds.Origin == [2]float64{-9999, -9999} {
+			continue
+		}
+		result = append(result, popupwatch.Rect{X: bounds.Origin[0], Y: bounds.Origin[1],
+			Width: bounds.Size[0], Height: bounds.Size[1]})
+	}
+	return result, nil
 }

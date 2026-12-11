@@ -3,28 +3,27 @@ package items
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/icons"
 	"github.com/lucax88x/wentsketchy/internal/command"
+	"github.com/lucax88x/wentsketchy/internal/logging"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
-	"github.com/lucax88x/wentsketchy/internal/sketchybar/events"
 )
 
 const statsApp = "/Applications/Stats.app/Contents/Resources/smc"
 
 type SensorsItem struct {
 	logger  *slog.Logger
-	command *command.Command
+	command command.Runner
 }
 
-func NewSensorsItem(logger *slog.Logger, command *command.Command) SensorsItem {
+func NewSensorsItem(logger *slog.Logger, command command.Runner) SensorsItem {
 	return SensorsItem{
 		logger,
 		command,
@@ -32,7 +31,6 @@ func NewSensorsItem(logger *slog.Logger, command *command.Command) SensorsItem {
 }
 
 const sensorsBracketName = "sensors.bracket"
-const sensorsItemIconName = "sensors.icon"
 const sensorsItemFansName = "sensors.fans"
 const sensorsItemTemperaturesName = "sensors.temperatures"
 const sensorsItemSpacerName = "sensors.spacer"
@@ -42,271 +40,169 @@ func (i SensorsItem) Init(
 	position sketchybar.Position,
 	batches Batches,
 ) (Batches, error) {
-	updateEvent, err := args.BuildEvent()
-
-	if err != nil {
-		return batches, errors.New("sensors: could not generate update event")
-	}
-
-	sensorsIconItem := sketchybar.ItemOptions{
-		Display: "active",
-		Icon: sketchybar.ItemIconOptions{
-			Value: icons.ThermoMedium,
-			Font: sketchybar.FontOptions{
-				Font: settings.FontIcon,
-			},
-			Padding: sketchybar.PaddingOptions{
-				Left:  settings.Sketchybar.IconPadding,
-				Right: pointer(*settings.Sketchybar.IconPadding / 2),
-			},
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-	}
-
-	sensorsFansItem := sketchybar.ItemOptions{
-		Display: "active",
-		Padding: sketchybar.PaddingOptions{
-			Left:  pointer(0),
-			Right: settings.Sketchybar.ItemSpacing,
-		},
-		Label: sketchybar.ItemLabelOptions{
-			Value: "",
-			Font: sketchybar.FontOptions{
-				Size: "8.0",
-			},
-		},
-		Icon: sketchybar.ItemIconOptions{
-			Drawing: "off",
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-		YOffset:    pointer(-6),
-		Width:      pointer(0),
-		UpdateFreq: pointer(4),
-		Updates:    "on",
-		Script:     updateEvent,
-	}
-	sensorsTemperaturesItem := sketchybar.ItemOptions{
-		Display: "active",
-		Padding: sketchybar.PaddingOptions{
-			Left:  pointer(0),
-			Right: settings.Sketchybar.ItemSpacing,
-		},
-		Label: sketchybar.ItemLabelOptions{
-			Value: "",
-			Font: sketchybar.FontOptions{
-				Size: "8.0",
-			},
-		},
-		Icon: sketchybar.ItemIconOptions{
-			Drawing: "off",
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-		YOffset: pointer(4),
-		// Width:   pointer(0),
-	}
-	sensorsBracketItem := sketchybar.BracketOptions{
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "on",
-		},
-	}
-	sensorsSpacerItem := sketchybar.ItemOptions{
-		Display: "active",
-		Label: sketchybar.ItemLabelOptions{
-			Value: "",
-		},
-		Padding: sketchybar.PaddingOptions{
-			Right: settings.Sketchybar.ItemSpacing,
-		},
-		Background: sketchybar.BackgroundOptions{
-			Drawing: "off",
-		},
-	}
-
-	batches = batch(batches, s("--add", "item", sensorsItemSpacerName, position))
-	batches = batch(batches, m(s("--set", sensorsItemSpacerName), sensorsSpacerItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "item", sensorsItemFansName, position))
-	batches = batch(batches, m(s("--set", sensorsItemFansName), sensorsFansItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "item", sensorsItemTemperaturesName, position))
-	batches = batch(batches, m(s("--set", sensorsItemTemperaturesName), sensorsTemperaturesItem.ToArgs()))
-
-	batches = batch(batches, s("--add", "item", sensorsItemIconName, position))
-	batches = batch(batches, m(s("--set", sensorsItemIconName), sensorsIconItem.ToArgs()))
-
-	batches = batch(batches, s(
-		"--add",
-		"bracket",
-		sensorsBracketName,
-		sensorsItemIconName,
-		sensorsItemFansName,
-		sensorsItemTemperaturesName,
-	))
-	batches = batch(batches, m(s("--set", sensorsBracketName), sensorsBracketItem.ToArgs()))
-
-	return batches, nil
+	return initMetricCard(position, batches, metricCard{
+		name:    "sensors",
+		primary: sensorsItemTemperaturesName, secondary: sensorsItemFansName, icon: icons.ThermoMedium, caption: "FANS",
+		textWidth: 88, frequency: 4, callback: sensorsItemFansName,
+	})
 }
 
 func (i SensorsItem) Update(
 	ctx context.Context,
 	batches Batches,
 	_ sketchybar.Position,
-	args *args.In,
+	input *args.In,
 ) (Batches, error) {
-	if !isFAN(args.Name) {
+	if input.Name != sensorsItemFansName || !periodicEvent(input.Event) {
 		return batches, nil
 	}
-
-	if args.Event == events.Routine || args.Event == events.Forced {
-		fanSpeeds, err := i.getFanSpeeds(ctx)
-
-		if err != nil {
-			return batches, err
-		}
-
-		temperatures, err := i.getTemperatures(ctx)
-
-		if err != nil {
-			return batches, err
-		}
-
-		fanSpeed := float32(-1)
-		if len(fanSpeeds) > 0 {
-			fanSpeed = fanSpeeds[0]
-		}
-
-		actualFanSpeed := "Fans Off"
-
-		if fanSpeed > -1 {
-			actualFanSpeed = fmt.Sprintf("%.0f RPM", fanSpeed)
-		}
-
-		sensorsFanItem := sketchybar.ItemOptions{
-			Label: sketchybar.ItemLabelOptions{
-				Value: actualFanSpeed,
-			},
-		}
-		sensorsTemperaturesItem := sketchybar.ItemOptions{
-			Label: sketchybar.ItemLabelOptions{
-				Value: fmt.Sprintf("%.0f°C / %.0f°C", temperatures.highest, temperatures.averageCPUs),
-			},
-		}
-		batches = batch(batches, m(s("--set", sensorsItemFansName), sensorsFanItem.ToArgs()))
-		batches = batch(batches, m(s("--set", sensorsItemTemperaturesName), sensorsTemperaturesItem.ToArgs()))
+	collectCtx, cancel := context.WithTimeout(ctx, collectionTimeout)
+	defer cancel()
+	fans, fanErr := i.command.Run(collectCtx, statsApp, "fans")
+	fanLabel := unavailable
+	if fanErr == nil {
+		fanLabel, fanErr = parseFans(fans)
 	}
-
-	return batches, nil
+	temps, tempErr := i.command.Run(collectCtx, statsApp, "list", "-t")
+	temperatureLabel := unavailable
+	if tempErr == nil {
+		var reading temperatures
+		reading, tempErr = parseTemperatures(temps)
+		if tempErr == nil {
+			temperatureLabel = reading.label()
+		}
+	}
+	if ctx.Err() != nil {
+		return batches, ctx.Err()
+	}
+	if fanErr != nil {
+		i.logger.WarnContext(ctx, "sensors: fan reading unavailable", "program", statsApp, "operation", "fans", "error", fanErr)
+	}
+	if tempErr != nil {
+		i.logger.WarnContext(ctx, "sensors: temperature reading unavailable", "program", statsApp, "operation", "list", "error", tempErr)
+	}
+	batches = setLabel(batches, sensorsItemFansName, fanLabel)
+	return setLabel(batches, sensorsItemTemperaturesName, temperatureLabel), nil
 }
 
-func isFAN(name string) bool {
-	return name == sensorsItemFansName
+type fanReadingError struct {
+	index int
+	raw   string
 }
 
-func (i SensorsItem) getFanSpeeds(ctx context.Context) ([]float32, error) {
-	out, err := i.command.Run(ctx, statsApp, "fans")
+func (err *fanReadingError) Error() string {
+	return fmt.Sprintf("sensors: invalid fan speed: fan=%d value=%q RPM; expected a finite nonnegative speed", err.index, err.raw)
+}
 
-	if err != nil {
-		return make([]float32, 0), fmt.Errorf("sensors: could not get fan speed. %w", err)
-	}
+func (err *fanReadingError) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("message", err.Error()), slog.Int("fan_index", err.index),
+		slog.String("raw_value", err.raw), slog.String("unit", "RPM"), slog.String("expected", "finite nonnegative speed"))
+}
 
+func parseFans(out string) (string, error) {
 	scanner := bufio.NewScanner(strings.NewReader(out))
-	results := make([]float32, 0)
+	count := -1.0
+	speeds := 0
+	maximum := 0.0
+	fanIndex := 0
 	for scanner.Scan() {
-		line := scanner.Text()
-
-		speedFromLine, cut := strings.CutPrefix(line, "Actual speed: ")
-		if cut {
-			conv, err := strconv.ParseFloat(speedFromLine, 32)
-
+		line := strings.TrimSpace(scanner.Text())
+		fanIndex = parseFanIndex(line, fanIndex)
+		if value, ok := strings.CutPrefix(line, "Number of fans:"); ok {
+			number, err := parseFanCount(value)
 			if err != nil {
-				//nolint:errorlint // no wrap
-				return make([]float32, 0), fmt.Errorf("sensors: could not parse fan speed from line %s. %v", line, err)
+				return unavailable, err
 			}
-
-			results = append(results, float32(conv))
+			count = number
+		}
+		if value, ok := strings.CutPrefix(line, "Actual speed:"); ok {
+			speed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			if err != nil || !finite(speed) || speed < 0 {
+				return unavailable, &fanReadingError{index: fanIndex, raw: logging.Excerpt(strings.TrimSpace(value))}
+			}
+			speeds++
+			fanIndex++
+			maximum = max(maximum, speed)
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return unavailable, fmt.Errorf("sensors: read fans: %w", err)
+	}
+	if count == 0 && speeds == 0 {
+		return "No Fans", nil
+	}
+	if speeds == 0 || (count >= 0 && count != float64(speeds)) {
+		return unavailable, fmt.Errorf("sensors: incomplete fan readings: reported_fans=%g actual_readings=%d", count, speeds)
+	}
+	if maximum == 0 {
+		return "Fans Off", nil
+	}
+	return fmt.Sprintf("%.0f RPM", maximum), nil
+}
 
-	return results, nil
+func parseFanIndex(line string, fallback int) int {
+	index, _, ok := strings.Cut(line, ": Fan #")
+	if !ok {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(index)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func parseFanCount(value string) (float64, error) {
+	number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil || !finite(number) || number < 0 || number != math.Trunc(number) {
+		return 0, fmt.Errorf("sensors: invalid fan count: value=%q; expected a finite nonnegative integer", logging.Excerpt(value))
+	}
+	return number, nil
 }
 
 type temperatures struct {
-	highest     float32
-	averageCPUs float32
+	highest     float64
+	averageCPUs float64
 }
 
-func (i SensorsItem) getTemperatures(ctx context.Context) (temperatures, error) {
-	var results temperatures
-	out, err := i.command.Run(ctx, statsApp, "list", "-t")
-
-	if err != nil {
-		return results, fmt.Errorf("sensors: could not get fan speed. %w", err)
+func (t temperatures) label() string {
+	highest, average := unavailable, unavailable
+	if t.highest > 0 {
+		highest = fmt.Sprintf("%.0f°C", t.highest)
 	}
+	if t.averageCPUs > 0 {
+		average = fmt.Sprintf("%.0f°C", t.averageCPUs)
+	}
+	return highest + " / " + average
+}
 
-	var cpuTemps []float32
+func parseTemperatures(out string) (temperatures, error) {
+	var result temperatures
+	var count int
 	scanner := bufio.NewScanner(strings.NewReader(out))
 	for scanner.Scan() {
-		line := scanner.Text()
-
-		if strings.HasPrefix(line, "[INFO]") {
+		line := strings.TrimSpace(scanner.Text())
+		fields := strings.Fields(line)
+		if len(fields) != 2 || len(fields[0]) != 6 || !strings.HasPrefix(fields[0], "[T") || !strings.HasSuffix(fields[0], "]") {
 			continue
 		}
-
-		if len(line) == 0 {
+		temp, err := strconv.ParseFloat(fields[1], 64)
+		if err != nil || !finite(temp) || temp <= 0 {
 			continue
 		}
-
-		temp, err := parseTemperature(line)
-
-		if err != nil {
-			continue
-		}
-
-		if temp <= 0 {
-			continue
-		}
-
-		if temp > results.highest {
-			results.highest = temp
-		}
-
-		if strings.HasPrefix(line, "[TC") {
-			cpuTemps = append(cpuTemps, temp)
+		result.highest = max(result.highest, temp)
+		if strings.HasPrefix(fields[0], "[TC") {
+			count++
+			result.averageCPUs += (temp - result.averageCPUs) / float64(count)
 		}
 	}
-
-	if len(cpuTemps) > 0 {
-		sum := float32(0)
-		for _, temp := range cpuTemps {
-			sum += temp
-		}
-		results.averageCPUs = sum / float32(len(cpuTemps))
+	if err := scanner.Err(); err != nil {
+		return temperatures{}, fmt.Errorf("sensors: read temperatures: %w", err)
 	}
-
-	return results, nil
-}
-
-func parseTemperature(line string) (float32, error) {
-	parts := strings.Fields(line)
-
-	if len(parts) < 2 {
-		return 0, fmt.Errorf("sensors: invalid temperature line format with %s", line)
+	if result.highest == 0 {
+		return temperatures{}, fmt.Errorf("sensors: no valid temperatures: output=%q", logging.Excerpt(out))
 	}
-
-	part := parts[len(parts)-1]
-
-	temp, err := strconv.ParseFloat(part, 32)
-	if err != nil {
-		//nolint:errorlint // no wrap
-		return 0, fmt.Errorf("sensors failed to parse temperature from %s: %v", part, err)
-	}
-	return float32(temp), nil
+	return result, nil
 }
 
 var _ WentsketchyItem = (*SensorsItem)(nil)

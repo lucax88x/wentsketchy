@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/lmittmann/tint"
 	"github.com/lucax88x/wentsketchy/cmd/cli/console"
+	"github.com/lucax88x/wentsketchy/internal/logging"
 	"github.com/spf13/viper"
 )
 
@@ -18,12 +18,6 @@ const (
 	NotOk ExecutionResult = -1
 )
 
-func initViper() (*viper.Viper, error) {
-	viperInstance := viper.New()
-
-	return viperInstance, nil
-}
-
 type ProgramExecutor func(ctx context.Context, logger *slog.Logger) error
 
 type ExecutorBuilder func(
@@ -31,24 +25,27 @@ type ExecutorBuilder func(
 	console *console.Console,
 ) ProgramExecutor
 
+// logLevel follows Cobra's bound flag after command-line arguments are parsed.
+type logLevel struct{ config *viper.Viper }
+
+func (level logLevel) Level() slog.Level {
+	if level.config.GetBool("debug") {
+		return slog.LevelDebug
+	}
+	return slog.LevelInfo
+}
+
 func Run(buildExecutor ExecutorBuilder) ExecutionResult {
 	start := time.Now()
+	config := viper.New()
 
-	logger := slog.New(tint.NewHandler(
-		os.Stderr,
-		&tint.Options{Level: slog.LevelDebug},
-	))
-
-	defer func() {
-		elapsed := time.Since(start)
-		logger.Info("cli: took", slog.Duration("elapsed", elapsed))
-	}()
-
-	viper, err := initViper()
-
-	if err != nil {
-		logger.Error("main: could not setup configuration", slog.Any("err", err))
-		return NotOk
+	path, pathErr := logging.DefaultPath()
+	logger := logging.New(os.Stderr, logLevel{config: config}, path)
+	logging.SetInvocation(logger, "cli")
+	ctx := context.Background()
+	defer logging.Panic(ctx, logger.With("component", "cli"))
+	if pathErr != nil {
+		logger.WarnContext(ctx, "cannot locate log directory", "component", "logging", "error", pathErr)
 	}
 
 	console := &console.Console{
@@ -56,15 +53,16 @@ func Run(buildExecutor ExecutorBuilder) ExecutionResult {
 		Stderr: os.Stderr,
 	}
 
-	ctx := context.Background()
-	err = buildExecutor(viper, console)(ctx, logger)
+	err := buildExecutor(config, console)(ctx, logger)
 
 	if err != nil {
-		logger.Error("main: failed to execute program", slog.Any("err", err))
+		logger.ErrorContext(ctx, "command completed", "component", "cli", "outcome", "error",
+			"duration_ms", float64(time.Since(start).Microseconds())/1000, "error", err)
 		return NotOk
 	}
 
-	logger.Debug("main: completed", slog.Int("status_code", Ok))
+	logger.DebugContext(ctx, "command completed", "component", "cli", "outcome", "success",
+		"duration_ms", float64(time.Since(start).Microseconds())/1000)
 
 	return Ok
 }

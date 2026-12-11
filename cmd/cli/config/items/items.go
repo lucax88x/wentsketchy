@@ -25,10 +25,12 @@ type IndexedWentsketchyItems = map[string]WentsketchyItem
 
 type WentsketchyItems struct {
 	MainIcon  MainIconItem
-	Calendar  CalendarItem
+	Date      DateItem
 	FrontApp  FrontAppItem
-	Aerospace AerospaceItem
+	Aerospace *AerospaceItem
 	Battery   BatteryItem
+	WiFi      WiFiItem
 	CPU       CPUItem
 	Sensors   SensorsItem
+	Herdr     *HerdrItem
 }

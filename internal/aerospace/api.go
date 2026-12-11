@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lucax88x/wentsketchy/internal/command"
 	"github.com/lucax88x/wentsketchy/internal/utils"
@@ -16,7 +17,10 @@ type MonitorID = int
 type WorkspaceID = string
 type WindowID = int
 
+const commandTimeout = 5 * time.Second
+
 type API interface {
+	Bindings(ctx context.Context) ([]Binding, error)
 	Monitors(ctx context.Context) ([]MonitorID, error)
 	FocusedMonitor(ctx context.Context) (MonitorID, error)
 	FullWorkspaces(ctx context.Context) ([]*FullWorkspace, error)
@@ -42,10 +46,18 @@ func NewAPI(logger *slog.Logger, command *command.Command) API {
 	}
 }
 
+// Queries must not block startup or the serial event loop when AeroSpace stops responding.
+// The long-lived subscription uses the start command's cancellation context instead.
+func (api realAPI) run(ctx context.Context, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+
+	return api.command.Run(ctx, "aerospace", args...)
+}
+
 func (api realAPI) Monitors(ctx context.Context) ([]MonitorID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-monitors",
 		"--format",
 		monitorOutputFormat(),
@@ -59,9 +71,8 @@ func (api realAPI) Monitors(ctx context.Context) ([]MonitorID, error) {
 }
 
 func (api realAPI) FocusedMonitor(ctx context.Context) (MonitorID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-monitors",
 		"--focused",
 		"--format",
@@ -86,9 +97,8 @@ func (api realAPI) FocusedMonitor(ctx context.Context) (MonitorID, error) {
 }
 
 func (api realAPI) FullWorkspaces(ctx context.Context) ([]*FullWorkspace, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-workspaces",
 		"--monitor",
 		"all",
@@ -101,13 +111,11 @@ func (api realAPI) FullWorkspaces(ctx context.Context) ([]*FullWorkspace, error)
 	}
 
 	return splitAndMapFullWorkspaces(output)
-
 }
 
 func (api realAPI) WorkspacesOfMonitor(ctx context.Context, monitorID int) ([]WorkspaceID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-workspaces",
 		"--monitor",
 		strconv.Itoa(monitorID),
@@ -123,9 +131,8 @@ func (api realAPI) WorkspacesOfMonitor(ctx context.Context, monitorID int) ([]Wo
 }
 
 func (api realAPI) FocusedWorkspace(ctx context.Context) (WorkspaceID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-workspaces",
 		"--focused",
 		"--format",
@@ -150,9 +157,8 @@ func (api realAPI) FocusedWorkspace(ctx context.Context) (WorkspaceID, error) {
 }
 
 func (api realAPI) WindowsOfWorkspace(ctx context.Context, workspaceID WorkspaceID) ([]*Window, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--workspace",
 		workspaceID,
@@ -172,9 +178,8 @@ func (api realAPI) WindowsOfWorkspace(ctx context.Context, workspaceID Workspace
 }
 
 func (api realAPI) WindowsOfMonitor(ctx context.Context, monitorID string) ([]*Window, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--monitor",
 		monitorID,
@@ -194,9 +199,8 @@ func (api realAPI) WindowsOfMonitor(ctx context.Context, monitorID string) ([]*W
 }
 
 func (api realAPI) FullWindows(ctx context.Context) ([]*FullWindow, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--all",
 		"--format",
@@ -222,9 +226,8 @@ func (api realAPI) FocusedMonitorWindows(ctx context.Context) ([]*Window, error)
 }
 
 func (api realAPI) FocusedWindow(ctx context.Context) (WindowID, error) {
-	output, err := api.command.Run(
+	output, err := api.run(
 		ctx,
-		"aerospace",
 		"list-windows",
 		"--focused",
 		"--format",
@@ -345,15 +348,26 @@ func splitAndMapWorkspaces(output string) ([]WorkspaceID, error) {
 
 func splitAndMapFullWorkspaces(output string) ([]*FullWorkspace, error) {
 	return splitAndMap(output, func(splitted []string) (*FullWorkspace, error) {
+		if len(splitted) != 3 {
+			return nil, fmt.Errorf("expected workspace, monitor ID and display ID, got %d fields", len(splitted))
+		}
 		monitorID, err := strconv.Atoi(utils.Sanitize(splitted[1]))
 
 		if err != nil {
 			return nil, err
 		}
+		displayID, err := strconv.Atoi(utils.Sanitize(splitted[2]))
+		if err != nil {
+			return nil, fmt.Errorf("invalid display ID: %w", err)
+		}
+		if displayID <= 0 {
+			return nil, fmt.Errorf("display ID must be positive, got %d", displayID)
+		}
 
 		return &FullWorkspace{
 			ID:        utils.Sanitize(splitted[0]),
 			MonitorID: monitorID,
+			DisplayID: displayID,
 		}, nil
 	})
 }

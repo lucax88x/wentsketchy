@@ -1,6 +1,32 @@
 ---
+# Window level: "off" (default), "on" (above everything), or "window" (above windows).
+bar:
+  topmost: "off"
+
+# Shared widget and popup frames (defaults shown). Zero removes borders or rounding.
+border:
+  width: 1
+  radius: 9
+
 left:
   - main_icon
   - aerospace
 right:
-  - calendar
+  - date
+  # - wifi
+  # - herdr
+
+# Optional Herdr Core agents; enable by adding herdr to a position list above.
+herdr:
+  command: hc
+  max_visible: 6
+
+# Show the AeroSpace shortcut popup icon (enabled by default).
+aerospace:
+  help: true
+
+# Dark bar with subtle unfocused workspace fills and light icons.
+colors:
+  background: "0xff1e1e2e"
+  unfocused_workspace_background: "0xff313244"
+  muted_foreground: "0xffb8c0e0"

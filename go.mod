@@ -3,7 +3,6 @@ module github.com/lucax88x/wentsketchy
 go 1.27.4
 
 require (
-	github.com/distatus/battery v0.11.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
@@ -25,5 +24,4 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20190902080502-41f04d3bba15 // indirect
-	howett.net/plist v1.0.1 // indirect
 )

@@ -1,0 +1,36 @@
+package wentsketchy_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
+	"github.com/lucax88x/wentsketchy/internal/clock"
+	"github.com/lucax88x/wentsketchy/internal/testutils"
+	"github.com/lucax88x/wentsketchy/internal/wentsketchy"
+	"github.com/stretchr/testify/require"
+)
+
+func TestUnitInitializationLoadsColorsAndBorders(t *testing.T) {
+	original := settings.Sketchybar
+	t.Cleanup(func() { settings.Sketchybar = original })
+	dir := t.TempDir()
+	t.Setenv("CONFIG_DIR", dir)
+	path := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("colors:\n  foreground: \"0xff1e1e2e\"\n  background: \"0xff181926\"\n"+
+		"border:\n  width: 3\n  radius: 12\n"), 0600))
+	_, err := wentsketchy.NewWentsketchy(t.Context(), testutils.CreateTestLogger(), clock.NewSystemCock())
+	require.NoError(t, err)
+	require.Equal(t, "0xff1e1e2e", settings.Sketchybar.LabelColor)
+	require.Equal(t, "0xff1e1e2e", settings.Sketchybar.IconColor)
+	require.Equal(t, "0xff181926", settings.Sketchybar.BarBackgroundColor)
+	require.Equal(t, 3, *settings.Sketchybar.ItemBorderWidth)
+	require.Equal(t, 12, *settings.Sketchybar.ItemRadius)
+
+	// The common start/update initialization must resolve each configuration from defaults.
+	require.NoError(t, os.WriteFile(path, []byte("left: [aerospace]\n"), 0600))
+	_, err = wentsketchy.NewWentsketchy(t.Context(), testutils.CreateTestLogger(), clock.NewSystemCock())
+	require.NoError(t, err)
+	require.Equal(t, settings.Defaults(), settings.Sketchybar)
+}

@@ -7,9 +7,11 @@ import (
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
+	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
 	"github.com/lucax88x/wentsketchy/internal/aerospace"
 	"github.com/lucax88x/wentsketchy/internal/clock"
 	"github.com/lucax88x/wentsketchy/internal/command"
+	"github.com/lucax88x/wentsketchy/internal/herdr"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 )
 
@@ -19,6 +21,7 @@ type Wentsketchy struct {
 	Config               *config.Config
 	Sketchybar           sketchybar.API
 	Aerospace            aerospace.Aerospace
+	Herdr                herdr.API
 	aerospaceTreeBuilder aerospace.TreeBuilder
 	aerospaceAPI         aerospace.API
 	command              *command.Command
@@ -43,7 +46,7 @@ func NewWentsketchy(
 	return di, nil
 }
 
-func initialize(ctx context.Context, di *Wentsketchy) error {
+func initialize(_ context.Context, di *Wentsketchy) error {
 	cfg, err := config.ReadYaml()
 
 	if err != nil {
@@ -51,20 +54,26 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 		return fmt.Errorf("wentsketchy: could not initialize cfg from yaml. %v", err)
 	}
 
-	di.command = command.NewCommand(di.Logger)
-	di.aerospaceAPI = aerospace.NewAPI(di.Logger, di.command)
-	di.aerospaceTreeBuilder = aerospace.NewTreeBuilder(di.Logger, di.aerospaceAPI)
-	di.Aerospace = aerospace.New(di.Logger, di.aerospaceAPI, di.aerospaceTreeBuilder)
+	settings.Sketchybar = cfg.Border.Apply(cfg.Colors.Apply(settings.Defaults()))
 
-	di.Sketchybar = sketchybar.NewAPI(di.Logger, di.command)
+	di.command = command.NewCommand(di.Logger.With("component", "command"))
+	di.aerospaceAPI = aerospace.NewAPI(di.Logger.With("component", "aerospace"), di.command)
+	di.aerospaceTreeBuilder = aerospace.NewTreeBuilder(di.Logger.With("component", "aerospace"), di.aerospaceAPI)
+	di.Aerospace = aerospace.New(di.Logger.With("component", "aerospace"), di.aerospaceAPI, di.aerospaceTreeBuilder)
+
+	di.Sketchybar = sketchybar.NewAPI(di.Logger.With("component", "sketchybar"), di.command)
+	di.Herdr = herdr.New(cfg.Herdr.Command)
 
 	mainIcon := items.NewMainIconItem()
-	calendar := items.NewCalendarItem()
+	date := items.NewDateItem(di.Clock)
 	frontApp := items.NewFrontAppItem()
-	aerospace := items.NewAerospaceItem(di.Logger, di.Aerospace, di.Sketchybar)
-	battery := items.NewBatteryItem(di.Logger)
-	cpu := items.NewCPUItem(di.Logger, di.command)
-	sensors := items.NewSensorsItem(di.Logger, di.command)
+	aerospace := items.NewAerospaceItem(di.Logger.With("component", "aerospace"), di.Aerospace, di.Sketchybar)
+	aerospace.SetHelpEnabled(cfg.Aerospace.HelpEnabled())
+	battery := items.NewBatteryItem(di.Logger.With("component", "battery"), di.command)
+	wifi := items.NewWiFiItem(di.Logger.With("component", "wifi"), di.command)
+	cpu := items.NewCPUItem(di.Logger.With("component", "cpu"), di.command)
+	sensors := items.NewSensorsItem(di.Logger.With("component", "sensors"), di.command)
+	herdrItem := items.NewHerdrItem(di.Herdr, di.Sketchybar, cfg.Herdr.VisibleLimit())
 
 	di.Config = config.NewConfig(
 		cfg,
@@ -72,21 +81,25 @@ func initialize(ctx context.Context, di *Wentsketchy) error {
 		di.Sketchybar,
 		map[string]items.WentsketchyItem{
 			"main_icon": mainIcon,
-			"calendar":  calendar,
+			"date":      date,
 			"front_app": frontApp,
 			"aerospace": aerospace,
 			"battery":   battery,
+			"wifi":      wifi,
 			"cpu":       cpu,
 			"sensors":   sensors,
+			"herdr":     herdrItem,
 		},
 		items.WentsketchyItems{
 			MainIcon:  mainIcon,
-			Calendar:  calendar,
+			Date:      date,
 			FrontApp:  frontApp,
 			Aerospace: aerospace,
 			Battery:   battery,
+			WiFi:      wifi,
 			CPU:       cpu,
 			Sensors:   sensors,
+			Herdr:     herdrItem,
 		},
 	)
 
