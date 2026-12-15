@@ -84,6 +84,8 @@
   const update = () => {
     for (const chip of pickers) chip.setAttribute("aria-pressed", String(state[chip.dataset.key] === chip.dataset.name));
     showBar($("gallery-bar"), $("gallery-caption"), state.theme, state.style);
+    $("config-theme").textContent = state.theme;
+    $("config-style").textContent = state.style;
   };
   update();
 

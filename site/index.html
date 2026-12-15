@@ -50,6 +50,44 @@
       </figure>
     </section>
 
+    <section id="config" aria-labelledby="config-title">
+      <h2 id="config-title">One YAML file</h2>
+      <p class="section-lede">Everything on the bar comes from <code>~/.config/sketchybar/config.yaml</code>: the theme,
+        the style, and which widgets go where. The installer writes it for you; edit it any time and reload.</p>
+      <div class="config">
+        <pre class="yaml" aria-label="Example config.yaml"><code><span class="c"># ~/.config/sketchybar/config.yaml</span>
+<span class="k">theme</span>: <span class="v" id="config-theme">catppuccin-mocha</span>   <span class="c"># follows your pick above</span>
+<span class="k">style</span>: <span class="v" id="config-style">outlined</span>
+
+<span class="c"># widgets, read left to right</span>
+<span class="k">left</span>:
+  - <span class="v">main_icon</span>
+  - <span class="v">aerospace</span>
+<span class="k">right</span>:
+  - <span class="v">cpu</span>
+  - <span class="v">controls</span>
+  - <span class="v">battery</span>
+  - <span class="v">date</span>
+
+<span class="c"># optional overrides on top of the theme</span>
+<span class="k">border</span>:
+  <span class="k">radius</span>: <span class="v">9</span>
+<span class="k">colors</span>:
+  <span class="k">background</span>: <span class="v">"0xff1e1e2e"</span></code></pre>
+        <ul class="config-notes">
+          <li><strong>Positions</strong>: <code>left</code>, <code>left_notch</code>, <code>center</code>,
+            <code>right_notch</code> and <code>right</code> take any of the widgets below.</li>
+          <li><strong>Check before reloading</strong>: <code>wentsketchy config check</code> reports mistakes such
+            as an unknown theme or widget.</li>
+          <li><strong>Apply</strong>: <code>sketchybar --reload</code>, or switch looks live with
+            <code>wentsketchy theme &lt;name&gt;</code> / <code>wentsketchy style &lt;name&gt;</code> or from the Apple
+            icon's menu.</li>
+          <li><strong>More options</strong>: popups, Herdr, VPN clients, menu-bar aliases and every color are in
+            <a href="https://github.com/lucax88x/wentsketchy/blob/main/config.example.yaml">config.example.yaml</a>.</li>
+        </ul>
+      </div>
+    </section>
+
     <section id="widgets" aria-labelledby="widgets-title">
       <h2 id="widgets-title">Widgets</h2>
       <p class="section-lede">List widgets under <code>left</code>, <code>left_notch</code>, <code>center</code>,

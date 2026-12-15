@@ -92,3 +92,18 @@ legend { margin-bottom: 8px; color: var(--muted); font: 500 12px var(--mono); te
 footer { display: flex; flex-wrap: wrap; gap: 20px; padding: 56px 0 40px; color: var(--muted); font-size: 14px; }
 footer span { margin-left: auto; font-family: var(--mono); font-size: 12px; }
 .notice { padding: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }
+
+.config { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.yaml {
+  margin: 0; padding: 18px 20px; overflow-x: auto;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  font: 14px/1.6 var(--mono); color: var(--text);
+}
+.yaml code { font-size: inherit; }
+.yaml .k { color: #89b4fa; }
+.yaml .v { color: #a6e3a1; }
+.yaml .c { color: var(--muted); font-style: italic; }
+.config-notes { margin: 0; padding-left: 18px; color: #c0c2d0; font-size: 15px; }
+.config-notes li + li { margin-top: 10px; }
+.config-notes strong { color: var(--text); }
+@media (max-width: 820px) { .config { grid-template-columns: 1fr; } }

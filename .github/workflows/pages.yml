@@ -35,6 +35,9 @@ jobs:
           install_args: go
 
       - name: Install SketchyBar and fonts
+        env:
+          # SketchyBar 2.24.1's Makefile races `mkdir bin` under parallel make.
+          HOMEBREW_MAKE_JOBS: 1
         run: |
           brew install --quiet FelixKratz/formulae/sketchybar jq
           brew install --quiet --cask font-hack-nerd-font font-sf-pro
