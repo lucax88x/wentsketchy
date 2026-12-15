@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/lucax88x/wentsketchy/cmd/cli/config"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
 	"github.com/lucax88x/wentsketchy/internal/clock"
 	"github.com/lucax88x/wentsketchy/internal/testutils"
@@ -61,4 +62,25 @@ func TestUnitInitializationRegistersAliases(t *testing.T) {
 			}
 		})
 	}
+}
+
+// install.zsh and the Pages gallery list widgets from the catalog, so it must
+// name every built-in widget the registry knows.
+func TestUnitCatalogMatchesRegistry(t *testing.T) {
+	original := settings.Sketchybar
+	t.Cleanup(func() { settings.Sketchybar = original })
+	dir := t.TempDir()
+	t.Setenv("CONFIG_DIR", dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("left: [date]\n"), 0600))
+	di, err := wentsketchy.NewWentsketchy(t.Context(), testutils.CreateTestLogger(), clock.NewSystemCock())
+	require.NoError(t, err)
+	registered := make([]string, 0, len(di.Config.IndexedItems))
+	for name := range di.Config.IndexedItems {
+		registered = append(registered, name)
+	}
+	catalogued := make([]string, 0, len(config.Widgets()))
+	for _, widget := range config.Widgets() {
+		catalogued = append(catalogued, widget.Name)
+	}
+	require.ElementsMatch(t, registered, catalogued)
 }

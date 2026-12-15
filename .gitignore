@@ -10,5 +10,7 @@ node_modules
 
 bin
 /cli
+/dist
+/_site
 
 *.env

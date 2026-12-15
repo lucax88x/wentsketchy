@@ -75,6 +75,9 @@ func NewRootCmd(
 	rootCmd.AddCommand(NewThemeMenuCmd(ctx, logger, viper, output))
 	rootCmd.AddCommand(NewThemeCmd(ctx, logger, viper, output))
 	rootCmd.AddCommand(NewStyleCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewVersionCmd(output))
+	rootCmd.AddCommand(NewConfigCmd(output))
+	rootCmd.AddCommand(NewCatalogCmd(output))
 
 	rootCmd.AddCommand(&cobra.Command{Use: "update", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, argv []string) error {
 		return runner.RunCmdE(ctx, logger, viper, output, argv, func(

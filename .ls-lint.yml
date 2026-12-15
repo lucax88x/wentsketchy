@@ -11,3 +11,6 @@ ignore:
   - bin
   - node_modules
   - coverage
+  - .github
+  - site
+  - dist

@@ -1,0 +1,76 @@
+name: pages
+
+# Renders the bar on a throwaway macOS runner, captures screenshots of every
+# theme × style and each widget, and publishes them with the installer and the
+# gallery to GitHub Pages. Enable once: Settings → Pages → Source: GitHub Actions.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - scripts/capture-screenshots.zsh
+      - install.zsh
+      - .github/workflows/pages.yml
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: go
+
+      - name: Install SketchyBar and fonts
+        run: |
+          brew install --quiet FelixKratz/formulae/sketchybar jq
+          brew install --quiet --cask font-hack-nerd-font font-sf-pro
+          mkdir -p "$HOME/Library/Fonts"
+          curl -fsSL -o "$HOME/Library/Fonts/sketchybar-app-font.ttf" \
+            https://github.com/kvndrsslr/sketchybar-app-font/releases/download/v3.0.42/sketchybar-app-font.ttf
+
+      - name: Build
+        run: go build -o "$RUNNER_TEMP/wentsketchy" ./cmd/cli
+
+      # The hosted runner is a dedicated, disposable login session, which is
+      # the only place AGENTS.md allows the bar to be drawn.
+      - name: Capture screenshots
+        env:
+          WENTSKETCHY_DEDICATED_TEST_SESSION: '1'
+          WENTSKETCHY_BIN: ${{ runner.temp }}/wentsketchy
+        run: zsh scripts/capture-screenshots.zsh "$RUNNER_TEMP/shots"
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -R site/. _site/
+          cp -R "$RUNNER_TEMP/shots/." _site/
+          cp install.zsh _site/install.zsh
+          "$RUNNER_TEMP/wentsketchy" catalog --format json >_site/catalog.json
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: capture
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

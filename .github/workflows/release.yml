@@ -1,0 +1,57 @@
+name: release
+
+# Push a tag such as v1.2.3 to build and publish a GitHub Release.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v1.2.3
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v2
+        with:
+          install_args: go
+
+      # Routine tests use fakes only; native tests never run here.
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Test the installer against fakes
+        run: zsh scripts/test-install.zsh
+
+      - name: Build release assets
+        run: sh scripts/build-release.sh "$TAG" dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "$TAG" --generate-notes --verify-tag "${prerelease[@]}"
+          fi

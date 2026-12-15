@@ -1,5 +1,9 @@
 # what is wentsketchy?
 
+![wentsketchy in the Catppuccin Mocha theme](https://lucax88x.github.io/wentsketchy/screenshots/bar/catppuccin-mocha--outlined.png)
+
+**[Gallery of every theme, style and widget →](https://lucax88x.github.io/wentsketchy)**
+
 It provides a repo with building blocks for all the plugins to build complex setups.
 It supports handling between complex programs, such as aerospace, and yabai.
 
@@ -20,7 +24,52 @@ today, it supports:
 - date (weekday, date, and time with a month calendar popup)
 - herdr (desktop app / Herdr Core agents, including connected machines)
 
-## Setup
+## Install
+
+```sh
+curl -fsSL https://lucax88x.github.io/wentsketchy/install.zsh | zsh
+```
+
+The installer runs on macOS only. It:
+
+1. checks for Homebrew, SketchyBar, and the fonts (Hack Nerd Font, SF Pro,
+   sketchybar-app-font v3.0.42), and offers to install what is missing;
+2. downloads the latest [release](https://github.com/lucax88x/wentsketchy/releases)
+   (a universal binary, verified against `checksums.txt`) into `~/bin`;
+3. asks for a theme, a style (with a screenshot preview in iTerm2, WezTerm, kitty or Ghostty),
+   your widgets per position, and their options;
+4. writes `~/.config/sketchybar/config.yaml` after validating it with
+   `wentsketchy config check`, and shows a diff before replacing an existing one;
+5. checks what your widgets need (AeroSpace ≥ 0.21.0-Beta and a matching app/CLI, Stats,
+   `hc`), installs the optional Wi-Fi and native-menu helpers, writes `sketchybarrc`, and
+   starts or reloads SketchyBar.
+
+Nothing is installed without asking. Replaced files are kept as `*.bak.<timestamp>`.
+
+| Option | Effect |
+| --- | --- |
+| `--dry-run` | Show every change without making it |
+| `--upgrade` | Update the binary and installed helpers; keep the configuration |
+| `--version v1.2.3` | Install a specific release |
+| `--bin-dir DIR` | Install somewhere other than `~/bin` |
+| `--from-source` | Build from a clone (automatic when run as `zsh install.zsh` inside one) |
+| `--yes` | Accept every default |
+| `--answers FILE` | Read answers from `key=value` lines, for scripted setups |
+
+Pass options through the pipe with `zsh -s --`, for example
+`curl -fsSL https://lucax88x.github.io/wentsketchy/install.zsh | zsh -s -- --upgrade`.
+
+Release binaries and helpers are ad-hoc signed, not notarized. The installer removes the
+download quarantine from the helper apps. macOS may ask again for the Wi-Fi helper's
+Location access after an upgrade.
+
+To uninstall, run `brew services stop sketchybar`, then remove `~/bin/wentsketchy`,
+`~/Applications/Wentsketchy *.app` and `~/.config/sketchybar`.
+
+`wentsketchy version` prints the installed release. `wentsketchy catalog` lists the themes,
+styles and widgets `config.yaml` accepts.
+
+## Manual setup (from source)
 
 Install Go with `mise install`. Run `bun install` for contributor tools and `bun run cp` to build and copy the executable to an existing `~/bin` directory. Copy config.example.yaml to ~/.config/sketchybar/config.yaml. Install SketchyBar and, for the aerospace widget, AeroSpace v0.21.0-Beta or later.
 
@@ -104,6 +153,8 @@ inside each frame; hidden groups leave no extra gaps.
 
 When the active display changes, the clock, CPU, fans and temperature, Wi-Fi,
 and battery widgets each take a fresh reading for the new screen.
+
+![date widget](https://lucax88x.github.io/wentsketchy/screenshots/widgets/date.png)
 
 The `date` widget shows the weekday, date, and 24-hour local time in one frame,
 using compact 10-point text and a 12-point calendar icon, for example `Thu 10 Dec · 11:16`:
@@ -218,6 +269,8 @@ them. `wentsketchy audio-menu` opens the same menu when the widget is enabled.
 
 ## Controls
 
+![controls widget](https://lucax88x.github.io/wentsketchy/screenshots/widgets/controls.png)
+
 `controls` puts the `wifi`, `bluetooth` and `audio` widgets in one shared card, in that
 order. Each keeps its own icon, label, refresh, click menu and, for Wi-Fi, the
 right-click details popup; only the frame is shared. List `controls` instead of the three
@@ -253,6 +306,8 @@ icons from Accessibility, it opens the client instead, which shows its own statu
 
 Battery charge comes from `pmset -g batt`, matching macOS's reported percentage.
 It refreshes every 120 seconds and immediately after power-source changes or wake.
+
+![cpu widget](https://lucax88x.github.io/wentsketchy/screenshots/widgets/cpu.png)
 
 The three metrics share a 28-point rounded card, a centered icon, and aligned
 primary/secondary text. Its fill adapts to the configured foreground for contrast
@@ -387,6 +442,8 @@ click another row to switch. You can also switch from a terminal:
 wentsketchy theme             # list themes, * marks the active one
 wentsketchy theme tokyo-night # switch
 ```
+
+Preview every theme with every style in the [gallery](https://lucax88x.github.io/wentsketchy/#gallery).
 
 | Theme | Style |
 | --- | --- |

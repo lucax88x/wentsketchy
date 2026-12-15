@@ -113,7 +113,7 @@ func (cfg *Cfg) normalizeDateWidget() {
 				if seen {
 					continue
 				}
-				name, seen = "date", true
+				name, seen = dateWidget, true
 			}
 			merged = append(merged, name)
 		}

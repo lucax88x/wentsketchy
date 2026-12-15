@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wentsketchy — SketchyBar widgets for AeroSpace</title>
+  <meta name="description" content="A SketchyBar setup in Go: AeroSpace workspaces, CPU, sensors, Wi-Fi, Bluetooth, audio, calendar and more, with themes and styles.">
+  <link rel="stylesheet" href="style.css">
+  <script src="gallery.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <p class="eyebrow">SketchyBar · AeroSpace · macOS</p>
+    <h1>wentsketchy</h1>
+    <p class="lede">A complete SketchyBar written in Go. AeroSpace workspaces with app icons, CPU and sensors, Wi-Fi,
+      Bluetooth, audio, a calendar, Herdr agents, and themes you can switch from the Apple icon.</p>
+
+    <figure class="stage" id="hero-stage">
+      <img id="hero-bar" alt="The bar in the selected theme and style" hidden>
+      <figcaption id="hero-caption"></figcaption>
+    </figure>
+
+    <div class="install" id="install">
+      <span class="prompt" aria-hidden="true">$</span>
+      <code id="install-command">curl -fsSL https://lucax88x.github.io/wentsketchy/install.zsh | zsh</code>
+      <button type="button" id="copy" aria-label="Copy the install command">Copy</button>
+    </div>
+    <p class="hint">The installer checks prerequisites, asks which theme, style and widgets you want, validates
+      <code>config.yaml</code>, and backs up anything it replaces. Add <code>--dry-run</code> to preview, or
+      <a href="https://github.com/lucax88x/wentsketchy#install">read the options</a>.</p>
+  </header>
+
+  <main>
+    <section id="gallery" aria-labelledby="gallery-title">
+      <h2 id="gallery-title">Themes and styles</h2>
+      <p class="section-lede">Any theme works with any style. Pick one of each to preview the bar.</p>
+      <div class="pickers">
+        <fieldset>
+          <legend>Theme</legend>
+          <div class="chips" id="themes"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Style</legend>
+          <div class="chips" id="styles"></div>
+        </fieldset>
+      </div>
+      <figure class="stage">
+        <img id="gallery-bar" alt="" hidden>
+        <figcaption id="gallery-caption"></figcaption>
+      </figure>
+    </section>
+
+    <section id="widgets" aria-labelledby="widgets-title">
+      <h2 id="widgets-title">Widgets</h2>
+      <p class="section-lede">List widgets under <code>left</code>, <code>left_notch</code>, <code>center</code>,
+        <code>right_notch</code> or <code>right</code> in <code>config.yaml</code>.</p>
+      <div class="grid" id="widget-grid"></div>
+    </section>
+
+    <section id="popups" aria-labelledby="popups-title" hidden>
+      <h2 id="popups-title">Popups</h2>
+      <div class="grid popups" id="popup-grid"></div>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://github.com/lucax88x/wentsketchy">GitHub</a>
+    <a href="https://github.com/lucax88x/wentsketchy/releases">Releases</a>
+    <a href="install.zsh">install.zsh</a>
+    <span id="generated"></span>
+  </footer>
+</body>
+</html>

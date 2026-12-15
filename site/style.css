@@ -1,0 +1,94 @@
+:root {
+  color-scheme: dark;
+  --bg: #0f1014;
+  --panel: #171920;
+  --line: #2a2d38;
+  --text: #e6e7ee;
+  --muted: #9a9db0;
+  --accent: #cba6f7;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 500px at 50% -200px, #2a2140 0%, transparent 70%),
+    var(--bg);
+  color: var(--text);
+  font: 16px/1.55 var(--sans);
+}
+
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: .92em; }
+
+.hero, main, footer { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+.hero { padding: 72px 0 40px; }
+.eyebrow { margin: 0; color: var(--muted); font: 500 13px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+h1 { margin: 12px 0 8px; font-size: clamp(44px, 7vw, 76px); letter-spacing: -.03em; line-height: 1; }
+.lede { max-width: 720px; margin: 0; color: #c8cad6; font-size: 18px; }
+
+.stage {
+  margin: 36px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #000 linear-gradient(160deg, #3b2f5c, #14233d 55%, #0d1a1f);
+  overflow: hidden;
+}
+.stage img { display: block; width: 100%; height: auto; }
+.stage figcaption { padding: 10px 14px; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); font: 13px var(--mono); }
+.stage figcaption:empty { display: none; }
+
+.install {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 28px; padding: 14px 14px 14px 18px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+}
+.install code { flex: 1; overflow-x: auto; white-space: nowrap; font-size: 15px; }
+.prompt { color: var(--accent); font-family: var(--mono); }
+.install button {
+  border: 1px solid var(--line); border-radius: 8px; background: #22252f; color: var(--text);
+  padding: 7px 14px; font: 500 13px var(--sans); cursor: pointer;
+}
+.install button:hover { border-color: var(--accent); }
+.hint { color: var(--muted); font-size: 14px; max-width: 760px; }
+
+section { padding: 48px 0 8px; }
+h2 { margin: 0 0 6px; font-size: 26px; letter-spacing: -.01em; }
+.section-lede { margin: 0 0 22px; color: var(--muted); }
+
+.pickers { display: grid; gap: 14px; }
+fieldset { margin: 0; padding: 0; border: 0; }
+legend { margin-bottom: 8px; color: var(--muted); font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel); color: var(--text); font: 14px var(--sans); cursor: pointer;
+}
+.chip:hover { border-color: #444a5c; }
+.chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.swatches { display: inline-flex; }
+.swatches i { width: 10px; height: 14px; }
+.swatches i:first-child { border-radius: 3px 0 0 3px; }
+.swatches i:last-child { border-radius: 0 3px 3px 0; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.card .shot {
+  display: grid; place-items: center; min-height: 92px; padding: 16px;
+  background: linear-gradient(160deg, #3b2f5c, #14233d 55%, #0d1a1f);
+}
+.card .shot img { max-width: 100%; height: auto; }
+.card .shot .none { color: var(--muted); font: 12px var(--mono); }
+.card .body { padding: 12px 14px 14px; }
+.card h3 { margin: 0 0 4px; font: 600 15px var(--mono); }
+.card p { margin: 0; color: #c0c2d0; font-size: 14px; }
+.needs { margin-top: 8px !important; color: var(--muted) !important; font: 12px var(--mono) !important; }
+.popups { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+footer { display: flex; flex-wrap: wrap; gap: 20px; padding: 56px 0 40px; color: var(--muted); font-size: 14px; }
+footer span { margin-left: auto; font-family: var(--mono); font-size: 12px; }
+.notice { padding: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); }

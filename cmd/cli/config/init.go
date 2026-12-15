@@ -60,7 +60,7 @@ func (cfg *Config) InitSession(ctx context.Context, marker string) error {
 		position sketchybar.Position
 		names    []string
 	}{
-		{"left", sketchybar.PositionLeft, cfg.Cfg.Left},
+		{positionLeft, sketchybar.PositionLeft, cfg.Cfg.Left},
 		{"left notch", sketchybar.PositionLeftNotch, cfg.Cfg.LeftNotch},
 		{"center", sketchybar.PositionCenter, cfg.Cfg.Center},
 		{"right", sketchybar.PositionRight, reverse(cfg.Cfg.Right)},
