@@ -242,7 +242,9 @@ font_installed() {
   return 1
 }
 
-sketchybar_running() { have sketchybar && sketchybar --query bar >/dev/null 2>&1; }
+# `sketchybar --query bar` succeeds even with no SketchyBar running, so look
+# for the process.
+sketchybar_running() { have sketchybar && pgrep -qx -U "$(id -u)" sketchybar; }
 
 brew_install() {
   local key=$1 label=$2

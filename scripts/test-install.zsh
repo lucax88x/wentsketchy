@@ -40,9 +40,15 @@ print -r -- "#!/bin/sh
 echo \"sketchybar \$*\" >>'$calls'
 case \"\$*\" in
   --version) echo sketchybar-v2.22.0 ;;
-  '--query bar') [ -f '$T/running' ] || exit 1; echo '{}' ;;
+  '--query bar') echo '{}' ;; # like the real one: succeeds with no bar running
   '--query default_menu_items') echo '[ \"Maccy,Item-0\" ]' ;;
 esac" >"$stubs/sketchybar"
+print -r -- "#!/bin/sh
+# Only SketchyBar is looked up; it is running while \$T/running exists.
+case \"\$*\" in
+  *sketchybar*) [ -f '$T/running' ] ;;
+  *) exit 1 ;;
+esac" >"$stubs/pgrep"
 print -r -- "#!/bin/sh
 echo 'aerospace CLI client version: 0.21.0-Beta abc'
 echo 'AeroSpace.app server version: 0.20.0-Beta def'" >"$stubs/aerospace"
