@@ -101,9 +101,20 @@ export NO_COLOR=1
 mkdir -p "$CONFIG_DIR"
 
 # The runner shows the macOS menu bar; hide it so the bar is captured alone.
+# Apps read _HIHideMenuBar at launch, so Finder (the front app) must restart;
+# System Events' autohide flips it live where Automation is allowed.
 if [[ ${CI-} == true ]]; then
   defaults write NSGlobalDomain _HIHideMenuBar -bool true || true
-  killall SystemUIServer 2>/dev/null || true
+  osascript -e 'tell application "System Events" to tell dock preferences to set autohide menu bar to true' \
+    >/dev/null 2>&1 &
+  hide_pid=$!
+  for _ in {1..20}; do
+    kill -0 $hide_pid 2>/dev/null || break
+    sleep 0.5
+  done
+  kill $hide_pid 2>/dev/null || true
+  killall Finder SystemUIServer 2>/dev/null || true
+  sleep 3
 fi
 
 print -r -- "#!/bin/sh
