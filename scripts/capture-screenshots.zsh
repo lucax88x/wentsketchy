@@ -197,7 +197,7 @@ capture_items() {
 catalog=$("$bin" catalog --format tsv)
 themes=(${(f)"$(print -r -- $catalog | awk -F'\t' '$1 == "theme" { print $2 }')"})
 styles=(${(f)"$(print -r -- $catalog | awk -F'\t' '$1 == "style" { print $2 }')"})
-widgets=(${(f)"$(print -r -- $catalog | awk -F'\t' '$1 == "widget" { print $2 }')"})
+widget_names=(${(f)"$(print -r -- $catalog | awk -F'\t' '$1 == "widget" { print $2 }')"})
 demo_left='main_icon aerospace'
 demo_right='cpu controls battery date'
 # Rows of tab-separated fields, turned into manifest.json at the end.
@@ -217,7 +217,7 @@ done
 
 # ── each widget alone, in the default look ──────────────────────────────────
 look_theme=catppuccin-mocha look_style=outlined
-for widget in $widgets; do
+for widget in $widget_names; do
   # Herdr needs a running Herdr Core; its gallery entry stays text-only.
   [[ $widget == herdr ]] && continue
   write_config $look_theme $look_style '' '' $widget
