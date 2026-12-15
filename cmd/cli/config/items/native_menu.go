@@ -31,6 +31,12 @@ func menuScope(bar sketchybar.API) string {
 	}
 	dir, _ := homedir.Get()
 	dir, _ = filepath.Abs(dir)
+	// SketchyBar hands start the resolved path, while a terminal may use a
+	// symlink to it (/var vs /private/var, or a dotfiles link): both must
+	// reach the same helper.
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	name := os.Getenv("BAR_NAME")
 	if name == "" {
 		name = "sketchybar"
