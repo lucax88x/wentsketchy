@@ -98,7 +98,7 @@ put_file() {
   fi
   if [[ -e $dest ]]; then
     run cp -p "$dest" "$dest.bak.$STAMP"
-    info "backed up $dest → ${dest:t}.bak.$STAMP"
+    (( OPT_DRY_RUN )) || info "backed up $dest → ${dest:t}.bak.$STAMP"
   fi
   run mkdir -p "${dest:h}"
   run install -m "$mode" "$src" "$dest"
@@ -885,13 +885,13 @@ restart_sketchybar() {
   step 'Starting SketchyBar'
   if sketchybar_running; then
     if confirm reload 'Reload SketchyBar now?' y; then
-      run sketchybar --reload && ok 'reloaded SketchyBar'
+      run sketchybar --reload && { (( OPT_DRY_RUN )) || ok 'reloaded SketchyBar'; }
     else
       note 'Reload SketchyBar to apply: sketchybar --reload'
     fi
   elif have brew && have sketchybar; then
     if confirm start_service 'Start SketchyBar as a login service (brew services start sketchybar)?' y; then
-      run brew services start sketchybar && ok 'started SketchyBar'
+      run brew services start sketchybar && { (( OPT_DRY_RUN )) || ok 'started SketchyBar'; }
     else
       note 'Start SketchyBar: brew services start sketchybar'
     fi
