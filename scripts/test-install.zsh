@@ -109,6 +109,21 @@ check 'old AeroSpace hook reported' grep -q 'old workspace-change hook' "$T/out1
 check 'AeroSpace app/CLI mismatch reported' grep -q 'differ' "$T/out1"
 check 'permissions listed' grep -q 'Screen Recording' "$T/out1"
 
+# ── 1b. a commented-out hook is not reported ────────────────────────────────
+cp "$home/.aerospace.toml" "$T/aerospace.toml.active"
+cat >"$home/.aerospace.toml" <<'TOML'
+# exec-on-workspace-change = [
+#   '/bin/bash',
+#   '-c',
+#   'echo "aerospace_workspace_change" > /tmp/wentsketchy',
+# ]
+TOML
+print -r -- 'config_action=keep' >"$T/answers1b"
+STAMP=stamp1b installer --dry-run --answers "$T/answers1b" >"$T/out1b" 2>&1 || { cat "$T/out1b"; fail 'commented hook run exits 0'; }
+check 'AeroSpace checked with the kept config' grep -q 'AeroSpace CLI' "$T/out1b"
+check 'commented-out hook not reported' test -z "$(grep 'old workspace-change hook' "$T/out1b")"
+cp "$T/aerospace.toml.active" "$home/.aerospace.toml"
+
 # ── 2. reconfigure: backup, saved theme cleared ──────────────────────────────
 print dracula >"$home/.config/sketchybar/.wentsketchy-theme"
 touch "$T/running"

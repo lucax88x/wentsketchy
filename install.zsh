@@ -818,8 +818,11 @@ check_aerospace() {
   local config
   for config in "$HOME/.aerospace.toml" "$HOME/.config/aerospace/aerospace.toml"; do
     [[ -f $config ]] || continue
-    if grep -Eq 'exec-on-workspace-change.*(sketchybar|fifo|wentsketchy)' "$config" \
-      || grep -A3 'exec-on-workspace-change' "$config" | grep -Eqi 'sketchybar|fifo|wentsketchy'; then
+    # Commented-out lines do not run, so only active TOML lines count.
+    local active
+    active=$(grep -v '^[[:space:]]*#' "$config" || true)
+    if print -r -- "$active" | grep -Eq 'exec-on-workspace-change.*(sketchybar|fifo|wentsketchy)' \
+      || print -r -- "$active" | grep -A3 'exec-on-workspace-change' | grep -Eqi 'sketchybar|fifo|wentsketchy'; then
       warn "$config still runs the old workspace-change hook; remove it and reload AeroSpace"
       note "Remove the old exec-on-workspace-change hook from $config, then: aerospace reload-config"
     fi
