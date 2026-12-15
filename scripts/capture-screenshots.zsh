@@ -301,19 +301,20 @@ menu_rect() {
   osascript -l JavaScript "$work/menu-rect.js" "$pid" 2>/dev/null || true
 }
 
-# Closes any open menu. A second toggle closes it on a desktop, where the
-# click itself also dismisses the menu; here, if it stays open, the helper is
-# stopped and start relaunches it within a second or two.
+# Closes any open menu. On a desktop the click itself dismisses the menu.
+# Here, if a second toggle leaves it open, the helper is killed: while a menu
+# is open its main thread waits in the menu, so SIGTERM would wait too. start
+# relaunches it within a second or two.
 close_menu() {
   local name=$1 command=$2 i
   "$bin" $command toggle >/dev/null 2>&1 || true
   for i in {1..8}; do [[ -z $(menu_rect) ]] && return 0; sleep 0.25; done
-  pkill -x wentsketchy-menu || true
+  pkill -KILL -x wentsketchy-menu || true
   for i in {1..40}; do
     [[ -z $(menu_rect) ]] && pgrep -qx wentsketchy-menu && return 0
     sleep 0.25
   done
-  print -u2 "menu $name did not close"
+  menu_failed $name 'did not close'
   return 1
 }
 
