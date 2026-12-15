@@ -33,8 +33,10 @@ if [[ -z $bin ]]; then
 fi
 mkdir -p "$out/screenshots/bar" "$out/screenshots/widgets" "$out/screenshots/popups"
 
-if sketchybar --query bar >/dev/null 2>&1; then
+# `sketchybar --query` can exit 0 with no server, so look for the process.
+if pgrep -qx sketchybar; then
   print -u2 'A SketchyBar is already running in this session; refusing to draw over it.'
+  pgrep -lx sketchybar >&2
   exit 1
 fi
 
