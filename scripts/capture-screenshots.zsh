@@ -301,13 +301,31 @@ menu_rect() {
   osascript -l JavaScript "$work/menu-rect.js" "$pid" 2>/dev/null || true
 }
 
+# Closes any open menu. A second toggle closes it on a desktop, where the
+# click itself also dismisses the menu; here, if it stays open, the helper is
+# stopped and start relaunches it within a second or two.
+close_menu() {
+  local name=$1 command=$2 i
+  "$bin" $command toggle >/dev/null 2>&1 || true
+  for i in {1..8}; do [[ -z $(menu_rect) ]] && return 0; sleep 0.25; done
+  pkill -x wentsketchy-menu || true
+  for i in {1..40}; do
+    [[ -z $(menu_rect) ]] && pgrep -qx wentsketchy-menu && return 0
+    sleep 0.25
+  done
+  print -u2 "menu $name did not close"
+  return 1
+}
+
 write_config $look_theme $look_style "$demo_left" "$demo_right"
 render $look_theme
 for i in {1..20}; do pgrep -qx wentsketchy-menu && break; sleep 0.5; done
 pgrep -qx wentsketchy-menu || { print -u2 'the menu helper did not start'; exit 1; }
+typeset -A menu_sums
 # name command; every menu command takes toggle, and a second toggle closes it.
 for name command in theme theme-menu calendar date-calendar cpu-processes cpu-processes \
   aerospace-help aerospace-help wifi-details wifi-details; do
+  [[ -z $(menu_rect) ]] || { menu_failed $name 'a previous menu is still open'; break; }
   "$bin" $command toggle >"$work/menu.out" 2>&1 || { menu_failed $name 'toggle failed'; continue; }
   rect=''
   for i in {1..20}; do rect=$(menu_rect); [[ -n $rect ]] && break; sleep 0.25; done
@@ -322,10 +340,17 @@ for name command in theme theme-menu calendar date-calendar cpu-processes cpu-pr
   mx=${rect%%,*} rest=${rect#*,}; rest=${rest#*,}; mx2=${rest%%,*}; my2=${rest#*,}
   file=screenshots/menus/$name.png
   screencapture -x -R"$(( mx - 12 )),0,$(( mx2 - mx + 24 )),$(( my2 + 12 ))" "$out/$file"
-  print -r -- "$name"$'\t'"$file" >>"$work/menus.tsv"
-  print -r -- "captured $file"
-  "$bin" $command toggle >/dev/null 2>&1 || true
-  for i in {1..20}; do [[ -z $(menu_rect) ]] && break; sleep 0.25; done
+  # An image identical to an earlier one means that menu was still open.
+  sum=$(shasum "$out/$file" | cut -d' ' -f1)
+  if [[ -n ${menu_sums[$sum]-} ]]; then
+    rm -f "$out/$file"
+    menu_failed $name "showed the ${menu_sums[$sum]} menu instead"
+  else
+    menu_sums[$sum]=$name
+    print -r -- "$name"$'\t'"$file" >>"$work/menus.tsv"
+    print -r -- "captured $file"
+  fi
+  close_menu $name $command || break
   sleep 0.5
 done
 
