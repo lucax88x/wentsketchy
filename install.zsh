@@ -14,6 +14,7 @@ setopt err_exit no_unset pipe_fail extended_glob no_nomatch
 typeset -gr WS_REPO=lucax88x/wentsketchy
 typeset -gr WS_PAGES_URL=${WENTSKETCHY_PAGES_URL:-https://lucax88x.github.io/wentsketchy}
 typeset -gr WS_DOWNLOAD_BASE=${WENTSKETCHY_DOWNLOAD_BASE:-https://github.com/$WS_REPO/releases}
+typeset -gr WS_RELEASES_API=${WENTSKETCHY_RELEASES_API:-https://api.github.com/repos/$WS_REPO/releases?per_page=1}
 typeset -gr WS_APP_FONT_VERSION=v3.0.42
 typeset -gr WS_APP_FONT_URL=${WENTSKETCHY_APP_FONT_URL:-https://github.com/kvndrsslr/sketchybar-app-font/releases/download/$WS_APP_FONT_VERSION/sketchybar-app-font.ttf}
 typeset -gr WS_BINARY_ASSET=wentsketchy_darwin_universal.tar.gz
@@ -330,11 +331,31 @@ release_url() {
   fi
 }
 
+# newest_release_tag: the most recent release, pre-releases included. GitHub's
+# "latest" skips pre-releases, so this is the fallback before a stable release.
+newest_release_tag() {
+  curl -fsSL "$WS_RELEASES_API" 2>/dev/null \
+    | sed -n '/"tag_name"/{s/.*"tag_name": *"\([^"]*\)".*/\1/p;q;}' || true
+}
+
+fetch_checksums() {
+  [[ -f $WORK/checksums.txt ]] && return 0
+  curl -fsSL -o "$WORK/checksums.txt" "$(release_url checksums.txt)" 2>/dev/null && return 0
+  if [[ $OPT_VERSION == latest ]]; then
+    local tag
+    tag=$(newest_release_tag)
+    [[ -n $tag ]] || die "no wentsketchy release is published yet; build it from a clone with: zsh install.zsh --from-source"
+    warn "no stable release yet; using the newest pre-release, $tag"
+    OPT_VERSION=$tag
+    curl -fsSL -o "$WORK/checksums.txt" "$(release_url checksums.txt)" && return 0
+  fi
+  die "could not download checksums.txt for release $OPT_VERSION; check the tag at https://github.com/$WS_REPO/releases"
+}
+
 # fetch_asset NAME: downloads and verifies a release asset into $WORK.
 fetch_asset() {
   local name=$1
-  [[ -f $WORK/checksums.txt ]] || curl -fsSL -o "$WORK/checksums.txt" "$(release_url checksums.txt)" \
-    || die "could not download checksums.txt for release $OPT_VERSION"
+  fetch_checksums
   curl -fsSL -o "$WORK/$name" "$(release_url "$name")" || die "could not download $name"
   sha256_check "$WORK/$name" "$name" "$WORK/checksums.txt"
 }

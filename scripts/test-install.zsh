@@ -55,6 +55,7 @@ print -r -- "exec-on-workspace-change = ['/bin/bash', '-c', 'echo x > /tmp/sketc
 installer() {
   env -i HOME="$home" PATH="$stubs:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$T" NO_COLOR=1 \
     WENTSKETCHY_DOWNLOAD_BASE="file://$T/release" WENTSKETCHY_APP_FONT_URL="file://$T/font.ttf" \
+    WENTSKETCHY_RELEASES_API="${WENTSKETCHY_RELEASES_API:-file://$T/no-releases-api.json}" \
     WENTSKETCHY_FONT_DIRS="$home/Library/Fonts" WENTSKETCHY_INSTALL_STAMP="${STAMP:-stamp1}" \
     zsh "$repo/install.zsh" --release --yes --no-images "$@" </dev/null
 }
@@ -136,6 +137,28 @@ check 'dry run reports actions' grep -q 'would run:' "$T/out4"
 # ── 5. invalid layout and bad checksum abort ─────────────────────────────────
 printf 'config_action=new\nlayout_preset=custom\nlayout_left=controls wifi\n' >"$T/answers5"
 if installer --answers "$T/answers5" >"$T/out5" 2>&1; then fail 'controls + wifi rejected'; else pass 'controls + wifi rejected'; fi
+# ── 6. only pre-releases published: "latest" 404s, so fall back to the newest tag
+mkdir -p "$T/release/download"
+mv "$release" "$T/release/download/v9.9.9-test"
+print -r -- '[
+  {
+    "url": "https://api.github.com/repos/lucax88x/wentsketchy/releases/1",
+    "tag_name": "v9.9.9-test",
+    "prerelease": true
+  }
+]' >"$T/releases.json"
+WENTSKETCHY_RELEASES_API="file://$T/releases.json" installer --upgrade >"$T/out7" 2>&1 \
+  && pass 'pre-release used when there is no stable release' || fail 'pre-release used when there is no stable release'
+check 'pre-release fallback explained' grep -q 'using the newest pre-release, v9.9.9-test' "$T/out7"
+print -r -- '[]' >"$T/releases.json"
+if WENTSKETCHY_RELEASES_API="file://$T/releases.json" installer --upgrade >"$T/out8" 2>&1; then
+  fail 'no release at all aborts'
+else
+  pass 'no release at all aborts'
+fi
+check 'no release suggests --from-source' grep -q 'from-source' "$T/out8"
+mv "$T/release/download/v9.9.9-test" "$release"
+
 before=$(shasum "$home/bin/wentsketchy")
 print -r -- "$(printf '0%.0s' {1..64})  wentsketchy_darwin_universal.tar.gz" >"$release/checksums.txt"
 if installer --upgrade >"$T/out6" 2>&1; then fail 'checksum mismatch aborts'; else pass 'checksum mismatch aborts'; fi
