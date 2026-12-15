@@ -147,7 +147,6 @@ func collapseHerdrGroups(batches Batches, wanted map[string]herdrBarEntry, previ
 		if wanted[name].name != "" || (previous != nil && previous.entries[name].name == "") {
 			continue
 		}
-		batches = herdrPopup(name).close(batches)
 		batches = batch(batches, s("--set", name, "icon.drawing=off", "label.drawing=off", "label=",
 			"background.drawing=off", "padding_right=0", "--set", name+".spacer", "drawing=off"))
 		batches = animateHerdrWidth(batches, name, 0)

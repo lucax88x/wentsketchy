@@ -19,6 +19,8 @@ const (
 	requireAutomation    = "perm:Automation"
 	requireIconFont      = "font:" + settings.FontIcon
 	requireAppFont       = "font:" + settings.FontAppIcon
+	// requireMenu marks widgets whose click opens a menu drawn by Wentsketchy Menu.app.
+	requireMenu = "helper:menu"
 )
 
 const (
@@ -67,17 +69,19 @@ func Positions() []string {
 // Widgets lists every built-in widget. A test keeps it in sync with the registry.
 func Widgets() []WidgetInfo {
 	return []WidgetInfo{
-		{Name: "main_icon", Summary: "Apple icon; click for the theme and style menu", Requires: []string{requireIconFont}},
+		{Name: "main_icon", Summary: "Apple icon; click for the theme and style menu", Requires: []string{requireIconFont, requireMenu}},
 		{Name: "aerospace", Summary: "AeroSpace workspaces with app icons and shortcut help",
-			Requires: []string{requireAerospace, requireAerospaceMin, requireAppFont, requireIconFont}},
+			Requires: []string{requireAerospace, requireAerospaceMin, requireAppFont, requireIconFont, requireMenu}},
 		{Name: "front_app", Summary: "Name of the focused application", Requires: []string{}},
-		{Name: dateWidget, Summary: "Weekday, date and time; click for a month calendar", Requires: []string{requireIconFont}},
+		{Name: dateWidget, Summary: "Weekday, date and time; click for a month calendar",
+			Requires: []string{requireIconFont, requireMenu}},
 		{Name: "battery", Summary: "Charge percentage and level icon", Requires: []string{requireIconFont}},
-		{Name: "cpu", Summary: "CPU load with user/system graphs; click for top processes", Requires: []string{requireIconFont}},
+		{Name: "cpu", Summary: "CPU load with user/system graphs; click for top processes",
+			Requires: []string{requireIconFont, requireMenu}},
 		{Name: "sensors", Summary: "Temperatures and fan speed; click for TG Pro",
 			Requires: []string{"app:Stats", requireIconFont, requireAccessibility}},
 		{Name: "wifi", Summary: "Wi-Fi network; click for the native chooser, right-click for details",
-			Requires: []string{requireIconFont, requireAccessibility, requireAutomation, "helper:wifi"}},
+			Requires: []string{requireIconFont, requireAccessibility, requireAutomation, "helper:wifi", requireMenu}},
 		{Name: "bluetooth", Summary: "Connected Bluetooth device; click for the native menu",
 			Requires: []string{requireIconFont, requireAccessibility, requireAutomation}},
 		{Name: "audio", Summary: "Output volume; click for the native Sound menu",
@@ -87,7 +91,7 @@ func Widgets() []WidgetInfo {
 		{Name: "vpn", Summary: "GlobalProtect / FortiClient connection status",
 			Requires: []string{requireAccessibility}},
 		{Name: "herdr", Summary: "Herdr Core agents and their status",
-			Requires: []string{"cmd:hc", requireIconFont}},
+			Requires: []string{"cmd:hc", requireIconFont, requireMenu}},
 	}
 }
 

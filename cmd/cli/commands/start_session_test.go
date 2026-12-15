@@ -94,7 +94,7 @@ func TestUnitSessionCheckRetriesWithoutWriting(t *testing.T) {
 	require.Less(t, time.Since(started), 4*time.Second)
 }
 
-func TestUnitSessionCheckSurvivesFirstPopupRedraw(t *testing.T) {
+func TestUnitSessionCheckSurvivesSlowReply(t *testing.T) {
 	bar := &querySessionBar{}
 	session := newBarSession(bar)
 	bar.query = func(ctx context.Context) (query.Bar, error) {

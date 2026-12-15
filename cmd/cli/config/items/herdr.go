@@ -19,7 +19,6 @@ import (
 const herdrAnchor = "herdr"
 const herdrOverflow = "herdr.overflow"
 const herdrBot = "󰚩"
-const herdrPageSize = 10
 const herdrToggle = "toggle"
 
 type HerdrItem struct {
@@ -49,14 +48,14 @@ func (item *HerdrItem) initItems(position sketchybar.Position, batches Batches) 
 	batches = batch(batches, m(s("--set", herdrAnchor), widgetPadding().ToArgs(nil)))
 	for _, status := range herdrGroupStatuses() {
 		var err error
-		batches, err = initHerdrPopup(batches, herdrGroupName(status), position, herdrToggleGroup, status)
+		batches, err = initHerdrMenuItem(batches, herdrGroupName(status), position, herdrToggleGroup, status)
 		if err != nil {
 			return nil, err
 		}
 		batches = batch(batches, s("--set", herdrGroupName(status), "drawing=on", "width=0",
 			"icon.drawing=off", "label.drawing=off", "background.drawing=off", "padding_right=0"))
 	}
-	return initHerdrPopup(batches, herdrOverflow, position, herdrToggleList, "0")
+	return initHerdrMenuItem(batches, herdrOverflow, position, herdrToggleList, "0")
 }
 
 // Update callbacks do not query Core; the start loop owns agent reconciliation.
@@ -94,7 +93,7 @@ func herdrColor(status string) string {
 	}
 }
 
-// Render reads SketchyBar's item inventory under the same lock as popup callbacks.
+// Render reads SketchyBar's item inventory under the Herdr lock, so renders never interleave.
 func (item *HerdrItem) Render(ctx context.Context, agents []herdr.Agent, available bool) error {
 	return item.RenderWithInventory(ctx, agents, available, nil)
 }
@@ -222,7 +221,7 @@ func (item *HerdrItem) updateEntry(
 		old = previous.entries[entry.name]
 	}
 	if !item.completeHost(present, entry.name) && entry.count == 0 {
-		base, err := initHerdrPopup(nil, entry.name, item.position, herdrToggle, entry.address)
+		base, err := initHerdrMenuItem(nil, entry.name, item.position, herdrToggle, entry.address)
 		if err != nil {
 			return nil, err
 		}
@@ -237,7 +236,7 @@ func (item *HerdrItem) updateEntry(
 }
 
 func (item *HerdrItem) completeHost(present map[string]bool, host string) bool {
-	for _, name := range []string{host, host + ".body", host + ".dismiss", host + ".spacer"} {
+	for _, name := range []string{host, host + ".spacer"} {
 		if !present[name] || item.pendingInit[name] {
 			return false
 		}
@@ -285,9 +284,6 @@ func renderHerdrOverflow(batches Batches, count int) Batches {
 	batches = batch(batches, s("--set", herdrOverflow, "drawing="+overflowDrawing,
 		"label=+"+strconv.Itoa(count), "label.drawing=on", "icon.drawing=off",
 		"--set", herdrOverflow+".spacer", "drawing="+overflowDrawing))
-	if overflowDrawing == drawingOff {
-		batches = herdrPopup(herdrOverflow).close(batches)
-	}
 	return batches
 }
 
@@ -300,21 +296,6 @@ func herdrAnchorColor(available bool) string {
 
 func removeHerdrItems(existing []string, wanted map[string]herdrBarEntry) Batches {
 	var batches Batches
-	// Remove popup children explicitly before their parents.
-	for _, name := range existing {
-		if strings.HasPrefix(name, "herdr.agent.") {
-			parent := strings.SplitN(name, ".", 4)
-			if len(parent) == 4 && parent[3] != "body" && wanted[strings.Join(parent[:3], ".")].name == "" {
-				batches = batch(batches, s("--remove", name))
-			}
-		}
-	}
-	for _, name := range existing {
-		if strings.HasPrefix(name, "herdr.agent.") && strings.HasSuffix(name, ".body") &&
-			wanted[strings.TrimSuffix(name, ".body")].name == "" {
-			batches = batch(batches, s("--remove", name))
-		}
-	}
 	for _, name := range existing {
 		if strings.HasPrefix(name, "herdr.agent.") && strings.Count(name, ".") == 2 && wanted[name].name == "" {
 			batches = batch(batches, s("--remove", name))
@@ -323,7 +304,7 @@ func removeHerdrItems(existing []string, wanted map[string]herdrBarEntry) Batche
 	return batches
 }
 
-func initHerdrPopup(batches Batches, name string, position sketchybar.Position, action, target string) (Batches, error) {
+func initHerdrMenuItem(batches Batches, name string, position sketchybar.Position, action, target string) (Batches, error) {
 	script, err := herdrScript(action, target)
 	if err != nil {
 		return nil, err
@@ -332,18 +313,7 @@ func initHerdrPopup(batches Batches, name string, position sketchybar.Position, 
 		"display="+displayActive, "drawing=off", "icon="+herdrBot, "updates=off", "script=", "click_script="+script,
 		"icon.padding_left=6", "icon.padding_right=6", "label.padding_right=0", "padding_left=0", "padding_right=0",
 	))
-	batches = initWidgetSpacer(batches, name+".spacer", position, drawingOff)
-	return herdrPopup(name).init(batches), nil
-}
-
-func herdrPopup(host string) popupView {
-	view := newPopup(host, herdrPageSize)
-	view.keyWidth, view.valueWidth = 100, 420
-	return view
-}
-
-func popupRow(batches Batches, host, row, title, value string) Batches {
-	return herdrPopup(host).row(batches, row, popupEntry{key: title, value: value})
+	return initWidgetSpacer(batches, name+".spacer", position, drawingOff), nil
 }
 
 var _ WentsketchyItem = (*HerdrItem)(nil)

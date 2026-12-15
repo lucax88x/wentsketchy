@@ -45,8 +45,8 @@ func newBarSession(bar sketchybar.API) *barSession {
 
 // check never permits updates while the bar's session ownership is uncertain.
 func (session *barSession) check(ctx context.Context) error {
-	// First-use popup creation can briefly occupy SketchyBar's native event loop.
-	// A valid response missing our marker still ends the session immediately.
+	// A slow reply is tolerated; a valid response missing our marker still
+	// ends the session immediately.
 	_, err := session.inventory(ctx, sessionCheckTimeout)
 	return err
 }

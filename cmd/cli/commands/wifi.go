@@ -24,19 +24,19 @@ func NewWiFiMenuCmd(ctx context.Context, logger *slog.Logger, viper *viper.Viper
 				if !di.Config.Cfg.Enabled("wifi") {
 					return nil
 				}
-				return di.Config.Items.WiFi.NativeMenu(ctx, di.Sketchybar)
+				return di.Config.Items.WiFi.NativeMenu(ctx)
 			})
 		},
 	}
 }
 
 func NewWiFiDetailsCmd(ctx context.Context, logger *slog.Logger, viper *viper.Viper, output *console.Console) *cobra.Command {
-	return newPagedPopupCmd(ctx, logger, viper, output, "wifi-details", "Show Wi-Fi connection details", func(
-		ctx context.Context, di *wentsketchy.Wentsketchy, action string, _ int,
+	return newMenuCmd(ctx, logger, viper, output, "wifi-details", "Show Wi-Fi connection details", func(
+		ctx context.Context, di *wentsketchy.Wentsketchy,
 	) error {
 		if !di.Config.Cfg.Enabled("wifi") {
 			return nil
 		}
-		return di.Config.Items.WiFi.Details(ctx, di.Sketchybar, action)
+		return di.Config.Items.WiFi.NativeDetails(ctx, di.Sketchybar)
 	})
 }

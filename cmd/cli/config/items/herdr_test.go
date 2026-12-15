@@ -10,11 +10,9 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/colors"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/icons"
 	"github.com/lucax88x/wentsketchy/internal/herdr"
 	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
@@ -55,20 +53,12 @@ type agentBar struct {
 	props  map[string]map[string]string
 }
 
-func (bar *agentBar) PopupWatchScope() string { return fmt.Sprintf("unit:%p", bar) }
+func (bar *agentBar) MenuScope() string { return fmt.Sprintf("unit:%p", bar) }
 
 func (*agentBar) ItemBounds(context.Context, string) ([]popupwatch.Rect, error) { return nil, nil }
 
 func (bar *agentBar) QueryBar(context.Context) (query.Bar, error) {
 	return query.Bar{Items: slices.Clone(bar.items)}, nil
-}
-
-func (bar *agentBar) PopupVisible(_ context.Context, name string) (bool, error) {
-	return bar.props[name]["popup.drawing"] == "on", nil
-}
-
-func (bar *agentBar) PopupToken(_ context.Context, name string) (string, error) {
-	return strings.TrimPrefix(bar.props[name+".body"]["script"], ": "), nil
 }
 
 func (bar *agentBar) Run(_ context.Context, argv []string) error {
@@ -334,85 +324,6 @@ func TestUnitHerdrWorkingAgentsTakeIndividualSlots(t *testing.T) {
 	require.Equal(t, []string{agentItemName("work-a"), "herdr.group.done", "herdr.overflow"},
 		visibleHerdrOrder(bar, sketchybar.PositionRight))
 	require.Equal(t, "+3", bar.props["herdr.overflow"]["label"])
-	core := &agentCore{agents: agents}
-	// A fresh popup callback must select the same overflow as the renderer.
-	callback := items.NewHerdrItem(core, bar, 1)
-	require.NoError(t, callback.Popup(t.Context(), "list", "0"))
-	for index, address := range []string{"work-b", "wait", "unknown"} {
-		require.Contains(t, bar.props[fmt.Sprintf("herdr.overflow.row.%d", index)]["label"], address)
-	}
-}
-
-func TestUnitHerdrPopupDetailsAndRapidToggles(t *testing.T) {
-	core := &agentCore{terminal: herdr.Terminal{
-		Address: "fedora/t1", State: "live", Title: "Review café\nbranch", Cwd: "/old",
-		Labels:     map[string]string{"where": "repo / review"},
-		Status:     &herdr.Status{State: "blocked", App: "codex", Kind: "permission", Msg: "Run tests?"},
-		Foreground: &herdr.Foreground{Cwd: "/current"},
-	}}
-	item, bar := setupAgentItem(t, core, 6)
-	require.NoError(t, item.Render(t.Context(), []herdr.Agent{core.terminal.Agent()}, true))
-	host := agentItemName("fedora/t1")
-	require.NoError(t, item.Popup(t.Context(), "toggle", "fedora/t1"))
-	require.Equal(t, "on", bar.props[host]["popup.drawing"])
-	require.Equal(t, "fedora", bar.props[host+".row.2"]["label"])
-	require.Equal(t, "/current", bar.props[host+".row.4"]["label"])
-	require.Equal(t, "Review café branch", bar.props[host+".row.6"]["label"])
-	// Concurrent callback processes must serialize visibility queries and toggles.
-	errs := make(chan error, 8)
-	for range 8 {
-		go func() { errs <- item.Popup(t.Context(), "toggle", "fedora/t1") }()
-	}
-	for range 8 {
-		require.NoError(t, <-errs)
-	}
-	require.Equal(t, "on", bar.props[host]["popup.drawing"])
-	require.NoError(t, item.Popup(t.Context(), "close", "fedora/t1"))
-	core.err = errors.New("gone")
-	require.NoError(t, item.Popup(t.Context(), "toggle", "fedora/t1"))
-	require.Equal(t, "Agent details", bar.props[host+".title"]["label"])
-	require.Contains(t, bar.props[host+".header"]["label"], "unavailable")
-	require.NoError(t, item.Render(t.Context(), nil, true))
-	require.NoError(t, item.Popup(t.Context(), "toggle", "fedora/t1"))
-}
-
-func TestUnitHerdrOverflowPaginationAndDetails(t *testing.T) {
-	core := &agentCore{}
-	for index := range 24 {
-		core.agents = append(core.agents, herdr.Agent{Address: fmt.Sprintf("t%02d", index), App: "codex", Status: "working"})
-	}
-	item, bar := setupAgentItem(t, core, 2)
-	require.NoError(t, item.Render(t.Context(), core.agents, true))
-	require.NoError(t, item.Popup(t.Context(), "toggle-list", "0"))
-	require.Contains(t, bar.props["herdr.overflow.title"]["label"], "1/3")
-	require.Contains(t, bar.props["herdr.overflow.row.0"]["label"], "t02")
-	require.NoError(t, item.Popup(t.Context(), "list", "999"))
-	require.Contains(t, bar.props["herdr.overflow.title"]["label"], "3/3")
-	require.Equal(t, "on", bar.props["herdr.overflow.row.2"]["drawing"], "blank rows keep the page height")
-	require.Empty(t, bar.props["herdr.overflow.row.2"]["label"])
-	require.Equal(t, "off", bar.props["herdr.overflow.next"]["drawing"])
-	core.terminal = herdr.Terminal{Address: "t23", State: "live", Status: &herdr.Status{App: "codex", State: "idle"}}
-	require.NoError(t, item.Popup(t.Context(), "details", "t23"))
-	require.Equal(t, icons.Back, bar.props["herdr.overflow.previous"]["icon"])
-	require.Empty(t, bar.props["herdr.overflow.previous"]["label"])
-	require.Empty(t, bar.props["herdr.overflow.row.0"]["click_script"])
-	require.NoError(t, item.Popup(t.Context(), "list", "1"))
-	require.Equal(t, icons.Previous, bar.props["herdr.overflow.previous"]["icon"])
-	require.Equal(t, icons.Next, bar.props["herdr.overflow.next"]["icon"])
-	core.err = errors.New("offline")
-	require.NoError(t, item.Popup(t.Context(), "list", "1"))
-	require.Equal(t, "More Herdr agents", bar.props["herdr.overflow.title"]["label"])
-	require.Contains(t, bar.props["herdr.overflow.header"]["label"], "Core unavailable")
-	require.Equal(t, icons.Refresh, bar.props["herdr.overflow.refresh"]["icon"])
-	require.Equal(t, "off", bar.props["herdr.overflow.previous"]["drawing"])
-	core.err = nil
-	require.NoError(t, item.Popup(t.Context(), "list", "0"))
-	require.Equal(t, "off", bar.props["herdr.overflow.header"]["drawing"])
-	require.Equal(t, icons.Next, bar.props["herdr.overflow.next"]["icon"])
-	core.agents = nil
-	require.NoError(t, item.Popup(t.Context(), "list", "2"))
-	require.Equal(t, "More Herdr agents", bar.props["herdr.overflow.title"]["label"])
-	require.Equal(t, "No more agents", bar.props["herdr.overflow.header"]["label"])
 }
 
 func TestUnitHerdrStatusGroups(t *testing.T) {
@@ -430,34 +341,9 @@ func TestUnitHerdrStatusGroups(t *testing.T) {
 	require.Equal(t, "50", bar.props["herdr.group.idle"]["width"])
 	require.Equal(t, "off", bar.props["herdr.overflow"]["drawing"])
 	require.Contains(t, bar.items, agentItemName("working"))
-	require.NoError(t, item.Popup(t.Context(), "toggle-group", "idle"))
-	require.Equal(t, "on", bar.props["herdr.group.idle"]["popup.drawing"])
-	require.Contains(t, bar.props["herdr.group.idle.title"]["label"], "Ready agents")
-	require.Contains(t, bar.props["herdr.group.idle.title"]["label"], "1/2")
-	require.Contains(t, bar.props["herdr.group.idle.row.0"]["label"], "idle00")
-	require.Contains(t, bar.props["herdr.group.idle.row.0"]["click_script"], "group-details")
-	require.NoError(t, item.Popup(t.Context(), "group", "idle:1"))
-	require.Contains(t, bar.props["herdr.group.idle.row.0"]["label"], "idle10")
-	require.Equal(t, "on", bar.props["herdr.group.idle.row.2"]["drawing"], "blank rows keep the page height")
-	require.Empty(t, bar.props["herdr.group.idle.row.2"]["label"])
-	core.terminal = herdr.Terminal{Address: "idle10", State: "live", Status: &herdr.Status{App: "codex", State: "idle"}}
-	require.NoError(t, item.Popup(t.Context(), "group-details", "idle:idle10"))
-	require.Equal(t, "Ready (idle)", bar.props["herdr.group.idle.row.5"]["label"])
-	require.Contains(t, bar.props["herdr.group.idle.previous"]["click_script"], "idle:0")
-	require.Equal(t, icons.Back, bar.props["herdr.group.idle.previous"]["icon"])
-	require.NoError(t, item.Popup(t.Context(), "close", "group:idle"))
-	require.Equal(t, "off", bar.props["herdr.group.idle"]["popup.drawing"])
-	for _, status := range []string{"done", "error"} {
-		require.NoError(t, item.Popup(t.Context(), "toggle-group", status))
-		require.Contains(t, bar.props["herdr.group."+status+".row.0"]["label"], status)
-	}
-	for _, target := range []string{"working:0", ":0", "idle:nope"} {
-		require.Error(t, item.Popup(t.Context(), "group", target))
-	}
 	require.NoError(t, item.Render(t.Context(), nil, true))
 	for _, status := range []string{"idle", "done", "error"} {
 		require.Equal(t, "0", bar.props["herdr.group."+status]["width"])
-		require.Equal(t, "off", bar.props["herdr.group."+status]["popup.drawing"])
 	}
 }
 
@@ -473,115 +359,4 @@ func TestUnitHerdrCallbackQuoting(t *testing.T) {
 	out, err := exec.CommandContext(t.Context(), "/bin/sh", "-c", "printf '%s\\n'"+script[start:]).Output()
 	require.NoError(t, err)
 	require.Equal(t, "herdr-popup\ntoggle\n"+address+"\n", string(out))
-}
-
-func requireHerdrDismissal(t *testing.T, bar *agentBar, host string, enabled bool) {
-	t.Helper()
-	listener := bar.props[host+".dismiss"]
-	require.Equal(t, "off", listener["drawing"])
-	require.Equal(t, "0", listener["update_freq"])
-	if enabled {
-		require.Equal(t, "on", listener["updates"])
-		require.Contains(t, listener["script"], bar.props[host+".close"]["click_script"])
-		require.NotEmpty(t, bar.props[host+".close"]["click_script"])
-	} else {
-		require.Equal(t, "off", listener["updates"])
-		require.Empty(t, listener["script"])
-	}
-}
-
-func TestUnitHerdrDismissalLifecycle(t *testing.T) {
-	core := &agentCore{agents: []herdr.Agent{
-		{Address: "a", Status: "working"}, {Address: "b", Status: "working"},
-		{Address: "idle", Status: "idle"},
-	}}
-	item, bar := setupAgentItem(t, core, 1)
-	require.NoError(t, item.Render(t.Context(), core.agents, true))
-	host := agentItemName("a")
-	requireHerdrDismissal(t, bar, host, false)
-	require.NoError(t, item.Popup(t.Context(), "toggle", "a"))
-	requireHerdrDismissal(t, bar, host, true)
-	calls := core.calls.Load()
-	require.NoError(t, item.Popup(t.Context(), "close", "a"))
-	require.Equal(t, calls, core.calls.Load(), "dismissal must not query Core")
-	requireHerdrDismissal(t, bar, host, false)
-	require.NoError(t, item.Popup(t.Context(), "toggle", "a"))
-	requireHerdrDismissal(t, bar, host, true)
-	require.NoError(t, item.Popup(t.Context(), "toggle-list", "0"))
-	requireHerdrDismissal(t, bar, host, false)
-	requireHerdrDismissal(t, bar, "herdr.overflow", true)
-	require.NoError(t, item.Popup(t.Context(), "list", "1"))
-	requireHerdrDismissal(t, bar, "herdr.overflow", true)
-	require.NoError(t, item.Popup(t.Context(), "details", "b"))
-	requireHerdrDismissal(t, bar, "herdr.overflow", true)
-	require.NoError(t, item.Render(t.Context(), core.agents[:1], true))
-	requireHerdrDismissal(t, bar, "herdr.overflow", false)
-	require.NoError(t, item.Render(t.Context(), core.agents, true))
-	require.NoError(t, item.Popup(t.Context(), "toggle-group", "idle"))
-	requireHerdrDismissal(t, bar, "herdr.group.idle", true)
-	require.NoError(t, item.Render(t.Context(), core.agents[:2], true))
-	requireHerdrDismissal(t, bar, "herdr.group.idle", false)
-	require.NoError(t, item.Popup(t.Context(), "toggle", "a"))
-	requireHerdrDismissal(t, bar, host, true)
-	require.NoError(t, item.Render(t.Context(), nil, true))
-	for _, name := range bar.items {
-		require.False(t, strings.HasPrefix(name, host+"."))
-	}
-	require.NotContains(t, bar.props, host+".dismiss")
-	require.NoError(t, item.Popup(t.Context(), "close", "a"))
-	require.NoError(t, item.Render(t.Context(), core.agents, true))
-	requireHerdrDismissal(t, bar, host, false)
-}
-
-func TestUnitHerdrLoadingSurvivesReconciliation(t *testing.T) {
-	for _, status := range []string{"idle", "working"} {
-		t.Run(status, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			core := &agentCore{agents: []herdr.Agent{{Address: "loading", Status: status}},
-				terminal: herdr.Terminal{Address: "loading", State: "live", Status: &herdr.Status{State: status}}}
-			item, bar := setupAgentItem(t, core, 1)
-			require.NoError(t, item.Render(ctx, core.agents, true))
-			host, action, target := agentItemName("loading"), "toggle", "loading"
-			if status == "idle" {
-				host, action, target = "herdr.group.idle", "toggle-group", "idle"
-			}
-			started, release, result := make(chan struct{}, 1), make(chan struct{}), make(chan error, 1)
-			core.before = func(ctx context.Context) {
-				started <- struct{}{}
-				select {
-				case <-release:
-				case <-ctx.Done():
-				}
-			}
-			go func() { result <- item.Popup(ctx, action, target) }()
-			select {
-			case <-started:
-			case <-time.After(2 * time.Second):
-				t.Fatal("Core lookup did not start")
-			}
-			// The callback holds the lock until the slow lookup's loading frame is visible.
-			var message string
-			require.NoError(t, herdr.WithLock(t.Context(), func() error {
-				message = bar.props[host+".header"]["label"]
-				return nil
-			}))
-			require.Equal(t, "Loading…", message)
-			reconcileCtx, stop := context.WithTimeout(t.Context(), 250*time.Millisecond)
-			defer stop()
-			require.NoError(t, item.Render(reconcileCtx, nil, true), "reconciliation must not wait for Core lookup")
-			close(release)
-			select {
-			case err := <-result:
-				require.NoError(t, err)
-			case <-time.After(2 * time.Second):
-				t.Fatal("loading callback did not finish")
-			}
-			if status == "idle" {
-				require.Equal(t, "off", bar.props[host]["popup.drawing"])
-			} else {
-				require.NotContains(t, bar.items, host)
-			}
-		})
-	}
 }

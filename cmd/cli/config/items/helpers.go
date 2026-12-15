@@ -1,5 +1,7 @@
 package items
 
+import "strings"
+
 type Batches = [][]string
 
 func batch(arr Batches, args []string) Batches {
@@ -24,4 +26,9 @@ func Flatten(slices ...[]string) []string {
 		result = append(result, slice...)
 	}
 	return result
+}
+
+// cleanText drops control characters, which would break a label or menu row.
+func cleanText(value string) string {
+	return strings.Join(strings.FieldsFunc(value, func(r rune) bool { return r < 32 || r == 127 }), " ")
 }

@@ -65,7 +65,7 @@ func (item BluetoothItem) Update(
 	if label == "" {
 		color = metricTint(color, "80")
 	}
-	label = cleanPopupText(label)
+	label = cleanText(label)
 	return setIconCard(batches, input.Event, bluetoothItemName, label, icon, color,
 		iconCardWidth(item.measureText, label, bluetoothMaxNameCharacters), bluetoothMaxNameCharacters), nil
 }

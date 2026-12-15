@@ -50,7 +50,7 @@ func (core *loopCore) Watch(ctx context.Context, changes chan<- herdr.Change) {
 
 type loopBar struct{ sketchybar.API }
 
-func (bar *loopBar) PopupWatchScope() string { return fmt.Sprintf("unit:%p", bar) }
+func (bar *loopBar) MenuScope() string { return fmt.Sprintf("unit:%p", bar) }
 
 func (*loopBar) QueryBar(context.Context) (query.Bar, error) {
 	return query.Bar{Items: []string{"herdr", "herdr.overflow"}}, nil

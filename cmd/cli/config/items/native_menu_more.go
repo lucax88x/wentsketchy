@@ -19,12 +19,6 @@ const nativeDetailFetches = 4
 // nativeValueLimit keeps long messages and paths from making menus very wide.
 const nativeValueLimit = 100
 
-// IsHerdrToggle reports whether a Herdr popup action opens a popup, which a
-// native menu can replace. Other actions navigate or close SketchyBar popups.
-func IsHerdrToggle(action string) bool {
-	return action == herdrToggle || action == herdrToggleList || action == herdrToggleGroup
-}
-
 // NativePopup shows agent details, the overflow list, or a status group as a
 // native menu. List rows open submenus with each agent's details.
 func (item *HerdrItem) NativePopup(ctx context.Context, action, target string) error {
@@ -131,7 +125,7 @@ func nativeDetailRows(rows [][2]string) []nativemenu.Item {
 }
 
 func nativeValue(value string) string {
-	value = cleanPopupText(value)
+	value = cleanText(value)
 	if runes := []rune(value); len(runes) > nativeValueLimit {
 		return string(runes[:nativeValueLimit-1]) + "…"
 	}

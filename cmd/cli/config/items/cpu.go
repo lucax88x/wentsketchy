@@ -2,11 +2,13 @@ package items
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -49,14 +51,14 @@ func (i CPUItem) Init(
 	if err != nil {
 		return batches, err
 	}
-	script, err := cpuProcessAction("toggle", 0)
+	script, err := args.BuildCommand("cpu-processes", menuToggleAction)
 	if err != nil {
 		return batches, err
 	}
 	for _, name := range []string{cpuItemPercentName, cpuItemTopName, cpuItemUserName, cpuItemSysName} {
 		batches = batch(batches, s("--set", name, "click_script="+script))
 	}
-	return cpuProcessPopup().init(batches), nil
+	return batches, nil
 }
 
 func (i CPUItem) Update(
@@ -186,3 +188,18 @@ func truncateString(value string, maxLen int) string {
 }
 
 var _ WentsketchyItem = (*CPUItem)(nil)
+
+func parseProcesses(out string) ([]process, error) {
+	var processes []process
+	err := scanProcesses(out, true, func(candidate process) { processes = append(processes, candidate) })
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(processes, func(a, b process) int {
+		if order := cmp.Compare(b.cpu, a.cpu); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.pid, b.pid)
+	})
+	return processes, nil
+}

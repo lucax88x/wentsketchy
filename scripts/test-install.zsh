@@ -75,7 +75,6 @@ layout_right_notch=-
 layout_right=cpu controls 4
 topmost=window
 aerospace_help=false
-native_popups=y
 wifi_helper=y
 aliases=y
 alias_1_name=maccy
@@ -91,7 +90,7 @@ check 'style written' grep -q '^style: blocks$' "$cfg"
 check 'numbers map to widgets' grep -q '^  - date$' "$cfg"
 check 'topmost written' grep -q 'topmost: "window"' "$cfg"
 check 'aerospace help disabled' grep -q 'help: false' "$cfg"
-check 'native popups enabled' grep -q 'native: true' "$cfg"
+check 'no popups option written' test -z "$(grep 'popups:' "$cfg")"
 check 'alias written and placed' grep -q '^  maccy: "Maccy"$' "$cfg"
 check 'sketchybarrc execs wentsketchy' grep -q "^exec \"$home/bin/wentsketchy\" start\$" "$rc"
 check 'sketchybarrc executable' [ -x "$rc" ]
@@ -107,6 +106,7 @@ check 'permissions listed' grep -q 'Screen Recording' "$T/out1"
 # ── 2. reconfigure: backup, saved theme cleared ──────────────────────────────
 print dracula >"$home/.config/sketchybar/.wentsketchy-theme"
 touch "$T/running"
+rm -rf "$home/Applications/Wentsketchy Menu.app"
 cat >"$T/answers2" <<'A'
 config_action=new
 theme=gruvbox
@@ -119,6 +119,7 @@ check 'new config written' grep -q '^theme: gruvbox$' "$cfg"
 check 'menu-picked theme cleared' [ ! -e "$home/.config/sketchybar/.wentsketchy-theme" ]
 check 'running bar reloaded' grep -q 'sketchybar --reload' "$calls"
 check 'unchanged sketchybarrc not backed up' [ ! -e "$rc.bak.stamp2" ]
+check 'menu helper installed without asking' [ -d "$home/Applications/Wentsketchy Menu.app" ]
 
 # ── 3. upgrade keeps config ──────────────────────────────────────────────────
 before=$(shasum "$cfg")

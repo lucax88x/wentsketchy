@@ -9,7 +9,6 @@ import (
 )
 
 // withFrameGeometry applies shared geometry without changing a frame's colors or layout.
-// Popups use it directly: they keep their outline whatever the widget style.
 func withFrameGeometry(background sketchybar.BackgroundOptions) sketchybar.BackgroundOptions {
 	background.Border.Width = settings.Sketchybar.ItemBorderWidth
 	background.CornerRadius = settings.Sketchybar.ItemRadius

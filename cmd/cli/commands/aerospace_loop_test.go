@@ -9,7 +9,6 @@ import (
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/internal/aerospace"
-	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 	"github.com/stretchr/testify/require"
 )
@@ -60,7 +59,7 @@ func TestUnitWorkspaceSwitchSchedulesReconciliation(t *testing.T) {
 }
 
 func TestUnitRefreshDeadline(t *testing.T) {
-	loop := &barLoop{popups: items.NewPopupWatcher(nil)}
+	loop := &barLoop{}
 	now := time.Now()
 	require.Zero(t, loop.nextRefresh(now))
 	loop.aerospaceDirty = true
@@ -68,6 +67,4 @@ func TestUnitRefreshDeadline(t *testing.T) {
 	loop.aerospaceDirty = false
 	loop.herdrDirty, loop.herdrRetryAfter = true, now.Add(time.Second)
 	require.Equal(t, loop.herdrRetryAfter, loop.nextRefresh(now))
-	loop.popups.Update(popupwatch.Entry{Host: "wifi", Width: 1, Bounds: []popupwatch.Rect{{Width: 1, Height: 1}}})
-	require.Equal(t, now.Add(100*time.Millisecond), loop.nextRefresh(now))
 }

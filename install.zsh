@@ -40,7 +40,7 @@ typeset -gA STYLE_DESC WIDGET_SUMMARY WIDGET_REQ
 
 # Choices
 typeset -g CHOICE_THEME='' CHOICE_STYLE='' CHOICE_TOPMOST=off CHOICE_HELP=true
-typeset -g CHOICE_HERDR_COMMAND=hc CHOICE_HERDR_MAX=6 CHOICE_VPN='' CHOICE_NATIVE=false CHOICE_WIFI_HELPER=false
+typeset -g CHOICE_HERDR_COMMAND=hc CHOICE_HERDR_MAX=6 CHOICE_VPN='' CHOICE_WIFI_HELPER=false
 typeset -gA LAYOUT ALIASES
 typeset -ga NOTES PERMISSIONS
 
@@ -590,9 +590,6 @@ pick_options() {
     choose vpn_providers 'VPN clients to show?' both both globalprotect forti
     [[ $REPLY == both ]] && CHOICE_VPN='' || CHOICE_VPN=$REPLY
   fi
-  if confirm native_popups 'Use native macOS menus for popups (experimental, installs a small helper)?' n; then
-    CHOICE_NATIVE=true
-  fi
   if selected wifi || selected controls; then
     info 'macOS hides the Wi-Fi network name from command-line tools. An optional helper app reads it'
     info 'with your permission (Location Services); it does not scan networks or send data anywhere.'
@@ -669,10 +666,6 @@ write_config() {
       print -r -- 'vpn:'
       print -r -- "  providers: [$CHOICE_VPN]"
     fi
-    print -r -- ''
-    print -r -- '# Native macOS menus for popups (experimental; needs Wentsketchy Menu.app).'
-    print -r -- 'popups:'
-    print -r -- "  native: $CHOICE_NATIVE"
     if (( $#ALIASES )); then
       print -r -- ''
       print -r -- '# Native menu bar items mirrored by SketchyBar (needs Screen Recording).'
@@ -755,7 +748,6 @@ load_existing_layout() {
     elif [[ $line == [^[:space:]#-]* ]]; then
       current=''
     fi
-    [[ $line == (#b)[[:space:]]##native:[[:space:]]#true* ]] && CHOICE_NATIVE=true
   done <"$file"
   return 0
 }
@@ -856,21 +848,17 @@ install_helper_app() {
 }
 
 install_helpers() {
-  local want_menu=0 want_wifi=0
+  local want_wifi=0
   if (( OPT_UPGRADE )); then
-    [[ -d "$APPS_DIR/Wentsketchy Menu.app" ]] && want_menu=1
     [[ -d "$APPS_DIR/Wentsketchy Wi-Fi.app" ]] && want_wifi=1
   else
-    [[ $CHOICE_NATIVE == true ]] && want_menu=1
     [[ $CHOICE_WIFI_HELPER == true ]] && want_wifi=1
   fi
-  (( want_menu || want_wifi )) || return 0
   step 'Installing helper apps'
-  if (( want_menu )); then
-    install_helper_app $WS_MENU_ASSET 'Wentsketchy Menu.app' build-menu-helper.sh
-    # wentsketchy start relaunches the helper, so stopping it swaps in the new build.
-    [[ $OPT_SOURCE == yes ]] || run pkill -TERM -x -U "$(id -u)" wentsketchy-menu 2>/dev/null || true
-  fi
+  # Every widget menu is a native macOS menu drawn by this helper.
+  install_helper_app $WS_MENU_ASSET 'Wentsketchy Menu.app' build-menu-helper.sh
+  # wentsketchy start relaunches the helper, so stopping it swaps in the new build.
+  [[ $OPT_SOURCE == yes ]] || run pkill -TERM -x -U "$(id -u)" wentsketchy-menu 2>/dev/null || true
   if (( want_wifi )); then
     install_helper_app $WS_WIFI_ASSET 'Wentsketchy Wi-Fi.app' build-wifi-helper.sh
     PERMISSIONS+=('Location Services for Wentsketchy Wi-Fi (shows the network name)')

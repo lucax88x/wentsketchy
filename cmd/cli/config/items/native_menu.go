@@ -4,17 +4,42 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
+	"github.com/lucax88x/wentsketchy/internal/homedir"
 	"github.com/lucax88x/wentsketchy/internal/nativemenu"
 	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 )
 
-// ErrNativeMenuUnavailable means no helper listens, so the caller falls back
-// to the SketchyBar popup.
+// ErrNativeMenuUnavailable means the Wentsketchy Menu helper is not running,
+// so a widget's menu cannot open.
 var ErrNativeMenuUnavailable = errors.New("native menu helper unavailable")
+
+// menuToggleAction opens a widget's menu; a second request for it closes it.
+const menuToggleAction = "toggle"
+
+// MenuToggleAction is the action every widget menu command accepts.
+const MenuToggleAction = menuToggleAction
+
+func menuScope(bar sketchybar.API) string {
+	if scoped, ok := bar.(interface{ MenuScope() string }); ok {
+		return scoped.MenuScope()
+	}
+	dir, _ := homedir.Get()
+	dir, _ = filepath.Abs(dir)
+	name := os.Getenv("BAR_NAME")
+	if name == "" {
+		name = "sketchybar"
+	}
+	return dir + "\x00" + name
+}
+
+// MenuScope identifies this SketchyBar instance for the menu helper's socket.
+func MenuScope(bar sketchybar.API) string { return menuScope(bar) }
 
 // nativeMenuRefresh paces live menus such as the process list.
 const nativeMenuRefresh = 2000
@@ -28,7 +53,7 @@ func showNativeMenu(
 	ctx context.Context, bar sketchybar.API, menu nativemenu.Menu, anchors []string,
 	pointer func() (popupwatch.Pointer, bool),
 ) error {
-	scope := popupWatchScope(bar)
+	scope := menuScope(bar)
 	if !nativemenu.Available(scope) {
 		return ErrNativeMenuUnavailable
 	}

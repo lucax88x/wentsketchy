@@ -12,6 +12,7 @@ on:
     paths:
       - site/**
       - scripts/capture-screenshots.zsh
+      - helpers/menu/**
       - install.zsh
       - .github/workflows/pages.yml
 
@@ -46,7 +47,10 @@ jobs:
             https://github.com/kvndrsslr/sketchybar-app-font/releases/download/v3.0.42/sketchybar-app-font.ttf
 
       - name: Build
-        run: go build -o "$RUNNER_TEMP/wentsketchy" ./cmd/cli
+        run: |
+          go build -o "$RUNNER_TEMP/wentsketchy" ./cmd/cli
+          # Widget menus are drawn by this helper; start launches it from ~/Applications.
+          sh scripts/build-menu-helper.sh --install
 
       # The hosted runner is a dedicated, disposable login session, which is
       # the only place AGENTS.md allows the bar to be drawn.

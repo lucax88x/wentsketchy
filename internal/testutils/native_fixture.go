@@ -22,7 +22,7 @@ type NativeFixture struct {
 	Env                     []string
 }
 
-func (fixture *NativeFixture) PopupWatchScope() string {
+func (fixture *NativeFixture) MenuScope() string {
 	return fixture.Dir + "\x00" + filepath.Base(fixture.Executable)
 }
 

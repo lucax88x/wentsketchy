@@ -26,7 +26,7 @@ func TestIntegrationWidgetSpacingAcrossPositions(t *testing.T) {
 			ctx, native := isolatedHerdrBar(t)
 			executable, err := os.Executable()
 			require.NoError(t, err)
-			bar := popupCallbackBar{namedHerdrBar: native, testExecutable: executable, callback: "/usr/bin/true"}
+			bar := callbackBar{namedHerdrBar: native, testExecutable: executable, callback: "/usr/bin/true"}
 			logger := testutils.CreateTestLogger()
 			data := &groupAerospace{tree: groupTree([]int{42}, nil), focused: "1"}
 			spaces := items.NewAerospaceItem(logger, data, bar)
@@ -94,9 +94,9 @@ func requireBatteryStackGeometry(ctx context.Context, t *testing.T, bar namedHer
 	t.Helper()
 	for _, label := range []string{"0%", "100%", "N/A"} {
 		require.NoError(t, bar.Run(ctx, []string{"--set", "battery", "updates=off", "script=", "label=" + label}))
-		percentage := readPopupRow(ctx, t, bar, "battery")
-		glyph := readPopupRow(ctx, t, bar, "battery.detail")
-		frame := readPopupRow(ctx, t, bar, "battery.bracket")
+		percentage := readNativeItem(ctx, t, bar, "battery")
+		glyph := readNativeItem(ctx, t, bar, "battery.detail")
+		frame := readNativeItem(ctx, t, bar, "battery.bracket")
 		require.Equal(t, label, percentage.Label.Value)
 		require.Equal(t, settings.Sketchybar.LabelFont+":Semibold:10.00", percentage.Label.Font)
 		require.Equal(t, settings.Sketchybar.IconFont+":Regular:13.00", glyph.Label.Font)
@@ -121,7 +121,7 @@ func requireWidgetGaps(ctx context.Context, t *testing.T, bar namedHerdrBar, nam
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		byDisplay := make(map[string][]frame)
 		for _, name := range names {
-			row := readPopupRow(ctx, t, bar, name)
+			row := readNativeItem(ctx, t, bar, name)
 			for display, bounds := range row.Bounds {
 				if bounds.Size[0] > 1 {
 					byDisplay[display] = append(byDisplay[display], frame{name, bounds.Origin[0], bounds.Size[0]})

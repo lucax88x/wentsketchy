@@ -13,8 +13,6 @@ import (
 )
 
 type API interface {
-	PopupVisible(ctx context.Context, name string) (bool, error)
-	PopupToken(ctx context.Context, name string) (string, error)
 	ItemBounds(ctx context.Context, name string) ([]popupwatch.Rect, error)
 	QueryBar(ctx context.Context) (query.Bar, error)
 	Run(ctx context.Context, arg []string) error
@@ -76,40 +74,6 @@ func flattenAndFix(slices ...[]string) []string {
 		}
 	}
 	return result
-}
-
-// PopupVisible reads the visibility owned by SketchyBar, rather than caching it in callbacks.
-func (api realAPI) PopupVisible(ctx context.Context, name string) (bool, error) {
-	out, err := api.query(ctx, "--query", name)
-	if err != nil {
-		return false, err
-	}
-	var item struct {
-		Popup struct {
-			Drawing string `json:"drawing"`
-		} `json:"popup"`
-	}
-	if err := json.Unmarshal([]byte(out), &item); err != nil {
-		return false, fmt.Errorf("sketchybar: decode popup: %w", err)
-	}
-	return item.Popup.Drawing == "on", nil
-}
-
-// PopupToken reads a pending load's generation from the non-polling body item.
-func (api realAPI) PopupToken(ctx context.Context, name string) (string, error) {
-	out, err := api.query(ctx, "--query", name+".body")
-	if err != nil {
-		return "", err
-	}
-	var item struct {
-		Scripting struct {
-			Script string `json:"script"`
-		} `json:"scripting"`
-	}
-	if err := json.Unmarshal([]byte(out), &item); err != nil {
-		return "", fmt.Errorf("sketchybar: decode popup generation: %w", err)
-	}
-	return strings.TrimPrefix(item.Scripting.Script, ": "), nil
 }
 
 // ItemBounds returns real native windows, excluding inactive display placeholders.

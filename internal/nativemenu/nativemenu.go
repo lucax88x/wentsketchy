@@ -1,5 +1,5 @@
-// Package nativemenu talks to the Wentsketchy Menu helper, which shows popups
-// as native macOS menus instead of SketchyBar popup items.
+// Package nativemenu talks to the Wentsketchy Menu helper, which shows widget
+// menus as native macOS menus.
 package nativemenu
 
 import (

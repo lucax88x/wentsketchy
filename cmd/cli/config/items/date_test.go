@@ -2,9 +2,6 @@
 package items
 
 import (
-	"fmt"
-	"math"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,48 +15,6 @@ import (
 type dateClock struct{ now time.Time }
 
 func (clock *dateClock) Now() time.Time { return clock.now }
-
-func TestUnitDateWeeks(t *testing.T) {
-	zone, err := time.LoadLocation("Europe/Zurich")
-	require.NoError(t, err)
-	for _, test := range []struct {
-		year, month, days, weeks, firstColumn int
-	}{
-		{2021, 2, 28, 4, 0}, // A four-week month starting Monday.
-		{2024, 2, 29, 5, 3}, // Leap year.
-		{2100, 2, 28, 4, 0}, // Century that is not a leap year.
-		{2000, 2, 29, 5, 1}, // Century that is a leap year.
-		{2026, 3, 31, 6, 6}, // Sunday start, six weeks, and a DST transition.
-	} {
-		t.Run(fmt.Sprintf("%d-%02d", test.year, test.month), func(t *testing.T) {
-			first := time.Date(test.year, time.Month(test.month), 1, 0, 0, 0, 0, zone)
-			today := first.AddDate(0, 0, test.days-1)
-			weeks := dateWeeks(first, today)
-			require.Len(t, weeks, test.weeks)
-			seen := 0
-			for row, text := range weeks {
-				require.Len(t, text, 35, "every week has seven equal-width cells")
-				for column := range 7 {
-					cell := strings.TrimSpace(text[column*5 : (column+1)*5])
-					if cell == "" {
-						continue
-					}
-					seen++
-					number, err := strconv.Atoi(strings.TrimSpace(strings.Trim(cell, "[]")))
-					require.NoError(t, err)
-					require.Equal(t, seen, number)
-					if number == 1 {
-						require.Zero(t, row)
-						require.Equal(t, test.firstColumn, column)
-					}
-					require.Equal(t, number == test.days, strings.Contains(cell, "["), "only today is marked")
-				}
-			}
-			require.Equal(t, test.days, seen)
-			require.NotContains(t, strings.Join(dateWeeks(first, first.AddDate(1, 0, 0)), ""), "[")
-		})
-	}
-}
 
 func TestUnitDateWidgetRollover(t *testing.T) {
 	clock := &dateClock{now: time.Date(2026, time.December, 31, 23, 59, 0, 0, time.FixedZone("local", 3600))}
@@ -98,66 +53,4 @@ func TestUnitDateWidgetRollover(t *testing.T) {
 	batches, err = NewDateItem(clock).Update(t.Context(), nil, "right", &args.In{Name: dateItemName, Event: events.Routine})
 	require.NoError(t, err)
 	require.Equal(t, Batches{{"--set", "date", "label=Fri 1 Jan · 09:07"}}, batches)
-}
-
-func TestUnitDatePopupFreshCallbacks(t *testing.T) {
-	clock := &dateClock{now: time.Date(2026, time.December, 9, 12, 0, 0, 0, time.Local)}
-	bar := &processPopupBar{props: map[string]map[string]string{"date": {}, "date.dismiss": {}}}
-	callback := func(action string, month int) {
-		t.Helper()
-		require.NoError(t, NewDateItem(clock).Popup(t.Context(), bar, action, month))
-	}
-	callback("toggle", 0)
-	require.Equal(t, "on", bar.props["date"]["popup.drawing"])
-	require.Equal(t, "December 2026", bar.props["date.title"]["label"])
-	require.Equal(t, "Wednesday, 9 December 2026", bar.props["date.header"]["label"])
-	require.Contains(t, bar.props["date.row.2"]["label"], "[ 9]")
-	require.Contains(t, bar.props["date.next"]["click_script"], "'page' '24313'")
-	require.Contains(t, bar.props["date.refresh"]["click_script"], "'page' '0'")
-	callback("page", 24313)
-	require.Equal(t, "January 2027", bar.props["date.title"]["label"])
-	callback("page", (2026-1)*12+3)
-	require.Equal(t, "on", bar.props["date.row.6"]["drawing"])
-	count := len(bar.props)
-	callback("page", (2021-1)*12+2)
-	require.Len(t, bar.props, count, "new callback processes reuse existing rows")
-	for _, row := range []string{"date.row.5", "date.row.6"} {
-		require.Equal(t, "on", bar.props[row]["drawing"], "every month keeps six week rows")
-		require.Empty(t, bar.props[row]["label"])
-	}
-	callback("page", math.MinInt)
-	require.Equal(t, "January 0001", bar.props["date.title"]["label"])
-	require.Equal(t, "off", bar.props["date.previous"]["drawing"])
-	callback("page", math.MaxInt)
-	require.Equal(t, "December 9999", bar.props["date.title"]["label"])
-	require.Equal(t, "off", bar.props["date.next"]["drawing"])
-	clock.now = clock.now.AddDate(0, 1, 0)
-	callback("page", 0)
-	require.Equal(t, "January 2027", bar.props["date.title"]["label"])
-	callback("toggle", 0)
-	require.Equal(t, "off", bar.props["date"]["popup.drawing"])
-	require.Equal(t, "off", bar.props["date.body"]["popup.drawing"])
-	require.Empty(t, bar.props["date.dismiss"]["script"])
-	callback("close", 0)
-	delete(bar.props, "date")
-	callback("toggle", 0)
-	require.NotContains(t, bar.props, "date", "a stale callback must not recreate a removed host")
-}
-
-func TestUnitDatePopupGridLayout(t *testing.T) {
-	// March starts on Sunday, so its first date follows six empty cells.
-	clock := &dateClock{now: time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)}
-	bar := &processPopupBar{props: map[string]map[string]string{"date": {}}}
-	require.NoError(t, NewDateItem(clock).Popup(t.Context(), bar, "toggle", 0))
-	for _, row := range []struct{ name, label, font string }{
-		{"date.row.0", " Mon  Tue  Wed  Thu  Fri  Sat  Sun ", "Menlo:Bold:12.0"},
-		{"date.row.1", strings.Repeat(" ", 30) + "[ 1] ", "Menlo:Bold:12.0"},
-		{"date.row.2", "  2    3    4    5    6    7    8  ", "Menlo:Regular:12.0"},
-	} {
-		props := bar.props[row.name]
-		require.Equal(t, row.label, props["label"], row.name)
-		require.Equal(t, row.font, props["label.font"], row.name)
-		require.Equal(t, "left", props["label.align"], row.name)
-		require.Equal(t, "0", props["label.max_chars"], row.name)
-	}
 }

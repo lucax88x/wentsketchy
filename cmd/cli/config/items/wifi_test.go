@@ -11,6 +11,8 @@ import (
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/icons"
+	"github.com/lucax88x/wentsketchy/internal/nativemenu"
+	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar/events"
 	"github.com/lucax88x/wentsketchy/internal/testutils"
 	"github.com/stretchr/testify/require"
@@ -182,50 +184,47 @@ func TestUnitWiFiEventsAndRecovery(t *testing.T) {
 	}
 }
 
-func TestUnitWiFiDetailsFreshCallbacks(t *testing.T) {
+func TestUnitWiFiDetailsMenu(t *testing.T) {
 	state := "connected"
-	bar := &processPopupBar{props: map[string]map[string]string{"wifi": {}, "wifi.dismiss": {}}}
-	callback := func(action string) {
-		t.Helper()
-		require.NoError(t, wifiFixtureItem(t, &state).Details(t.Context(), bar, action))
+	item := wifiFixtureItem(t, &state)
+	bar := &menuTestBar{itemsTestBar: &itemsTestBar{props: map[string]map[string]string{"wifi": {}}},
+		bounds: map[string][]popupwatch.Rect{"wifi": {{X: 1200, Y: 0, Width: 60, Height: 32}}}}
+	received := fakeMenuHelper(t, MenuScope(bar))
+	require.NoError(t, item.NativeDetails(t.Context(), bar))
+	menu := <-received
+	require.Equal(t, wifiItemName, menu.Host)
+	require.InDelta(t, 1200, menu.Anchor.X, 0)
+	rows := func(entries []nativemenu.Item) string {
+		var titles []string
+		for _, entry := range entries {
+			titles = append(titles, entry.Title)
+		}
+		return strings.Join(titles, "\n")
 	}
-	callback("toggle")
-	require.Equal(t, "on", bar.props["wifi"]["popup.drawing"])
-	require.Equal(t, `café "guest" $(ignored)`, bar.props["wifi.row.1"]["label"])
-	require.Equal(t, "192.0.2.10", bar.props["wifi.row.3"]["label"])
-	count := len(bar.props)
-	state = "redacted"
-	callback("page")
-	require.Len(t, bar.props, count)
-	require.Equal(t, "Hidden by macOS", bar.props["wifi.row.1"]["label"])
-	require.Equal(t, unavailable, bar.props["wifi.row.3"]["label"], "stale addresses must be cleared")
-	state = "error"
-	callback("page")
-	require.Contains(t, bar.props["wifi.header"]["label"], "Could not load")
-	require.Equal(t, "off", bar.props["wifi.row.0"]["drawing"])
-	state = "connected"
-	callback("page")
-	require.Equal(t, "on", bar.props["wifi.row.0"]["drawing"])
-	callback("close")
-	require.Equal(t, "off", bar.props["wifi"]["popup.drawing"])
-	delete(bar.props, "wifi")
-	callback("toggle")
-	require.NotContains(t, bar.props, "wifi", "stale callbacks must not recreate a removed widget")
+	text := rows(menu.Items)
+	require.Contains(t, text, `café "guest" $(ignored)`)
+	require.Contains(t, text, "192.0.2.10")
+
+	reading, err := item.read(t.Context())
+	require.NoError(t, err)
+	reading.ssid, reading.address = "", ""
+	text = rows(wifiDetailItems(reading, "host", nil))
+	require.Contains(t, text, "Hidden by macOS")
+	require.Contains(t, text, unavailable, "a missing address shows as unavailable")
+	require.Contains(t, rows(wifiDetailItems(reading, "host", errors.New("down"))), "Could not load Wi-Fi details")
 }
 
 func TestUnitWiFiNativeMenuCancellation(t *testing.T) {
-	bar := &processPopupBar{props: map[string]map[string]string{"wifi": {}, "wifi.body": {}, "wifi.dismiss": {}}}
 	item := NewWiFiItem(testutils.CreateTestLogger(), widgetRunnerFunc(func(
 		ctx context.Context, name string, argv ...string,
 	) (string, error) {
 		require.Equal(t, "/usr/bin/osascript", name)
 		require.Equal(t, "-e", argv[0])
 		require.Contains(t, argv[1], "com.apple.menuextra.wifi")
-		require.Equal(t, "off", bar.props["wifi"]["popup.drawing"])
 		<-ctx.Done()
 		return "", ctx.Err()
 	}))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	require.ErrorIs(t, item.NativeMenu(ctx, bar), context.DeadlineExceeded)
+	require.ErrorIs(t, item.NativeMenu(ctx), context.DeadlineExceeded)
 }

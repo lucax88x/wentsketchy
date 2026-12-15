@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -30,22 +29,6 @@ func (bar namedHerdrBar) ItemBounds(ctx context.Context, name string) ([]popupwa
 		return nil, err
 	}
 	return sketchybar.DecodeItemBounds(out)
-}
-
-func (bar namedHerdrBar) PopupToken(ctx context.Context, name string) (string, error) {
-	out, err := bar.output(ctx, "--query", name+".body")
-	if err != nil {
-		return "", err
-	}
-	var item struct {
-		Scripting struct {
-			Script string `json:"script"`
-		} `json:"scripting"`
-	}
-	if err := json.Unmarshal(out, &item); err != nil {
-		return "", err
-	}
-	return strings.TrimPrefix(item.Scripting.Script, ": "), nil
 }
 
 func (bar namedHerdrBar) output(ctx context.Context, argv ...string) ([]byte, error) {
@@ -85,20 +68,6 @@ func (bar namedHerdrBar) QueryBar(ctx context.Context) (query.Bar, error) {
 	var result query.Bar
 	err = json.Unmarshal(out, &result)
 	return result, err
-}
-
-func (bar namedHerdrBar) PopupVisible(ctx context.Context, name string) (bool, error) {
-	out, err := bar.output(ctx, "--query", name)
-	if err != nil {
-		return false, err
-	}
-	var result struct {
-		Popup struct {
-			Drawing string `json:"drawing"`
-		} `json:"popup"`
-	}
-	err = json.Unmarshal(out, &result)
-	return result.Popup.Drawing == "on", err
 }
 
 func isolatedHerdrBar(t *testing.T) (context.Context, namedHerdrBar) {
@@ -182,11 +151,6 @@ func TestIntegrationHerdrIsolatedSketchybar(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(out, &group))
 		require.Equal(t, strconv.Itoa(count), group.Label.Value)
-		require.NoError(t, item.Popup(ctx, "toggle-group", status))
-		visible, err := bar.PopupVisible(ctx, "herdr.group."+status)
-		require.NoError(t, err)
-		require.True(t, visible)
-		require.NoError(t, item.Popup(ctx, "close", "group:"+status))
 	}
 	agents = slices.DeleteFunc(agents, func(agent herdr.Agent) bool {
 		return agent.Status == "idle" || agent.Status == "done" || agent.Status == "error"
@@ -213,17 +177,6 @@ func TestIntegrationHerdrIsolatedSketchybar(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out, &rendered))
 	require.Empty(t, rendered.Label.Value)
 	require.Equal(t, "off", rendered.Label.Drawing)
-	require.NoError(t, item.Popup(ctx, "toggle", address))
-	visible, err := bar.PopupVisible(ctx, first)
-	require.NoError(t, err)
-	require.True(t, visible)
-	require.NoError(t, item.Popup(ctx, "close", address))
-	if len(agents) > 2 {
-		require.NoError(t, item.Popup(ctx, "toggle-list", "0"))
-		visible, err = bar.PopupVisible(ctx, "herdr.overflow")
-		require.NoError(t, err)
-		require.True(t, visible)
-	}
 	require.NoError(t, item.Render(ctx, nil, true))
 	state, err = bar.QueryBar(ctx)
 	require.NoError(t, err)

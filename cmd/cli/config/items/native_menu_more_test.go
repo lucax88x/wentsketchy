@@ -94,20 +94,37 @@ func TestUnitNativeHerdrGroupSubmenus(t *testing.T) {
 	require.Equal(t, nativemenu.Item{Title: "Core unavailable", Disabled: true}, failed[1])
 }
 
+func TestUnitNativeHerdrOverflowMatchesRenderer(t *testing.T) {
+	agents := []herdr.Agent{
+		{Address: "wait", Status: "blocked"}, {Address: "unknown", Status: "future"},
+		{Address: "work-b", Status: "working"}, {Address: "work-a", Status: "working"},
+		{Address: "done", Status: "done"},
+	}
+	item := NewHerdrItem(&nativeCore{agents: agents}, nil, 1)
+	request, err := parseHerdrPopup(herdrToggleList, "0")
+	require.NoError(t, err)
+	entries := item.nativeAgentList(t.Context(), request)
+	require.Equal(t, herdrOverflowTitle, entries[0].Title)
+	// The bar shows work-a and the done group; the rest overflow, in this order.
+	for index, address := range []string{"work-b", "wait", "unknown"} {
+		require.True(t, strings.HasPrefix(entries[index+1].Title, address+" · "), entries[index+1].Title)
+	}
+}
+
 func TestUnitNativeHerdrDetailsRequest(t *testing.T) {
 	core := &nativeCore{agents: []herdr.Agent{{Address: "a", App: "codex", Status: "idle"}}}
 	host := herdrName("a")
-	bar := &pointerTestBar{processPopupBar: &processPopupBar{props: map[string]map[string]string{host: {}}},
+	bar := &menuTestBar{itemsTestBar: &itemsTestBar{props: map[string]map[string]string{host: {}}},
 		bounds: map[string][]popupwatch.Rect{host: {{X: 900, Y: 0, Width: 30, Height: 32}}}}
-	received := fakeMenuHelper(t, PopupScope(bar))
+	received := fakeMenuHelper(t, MenuScope(bar))
 	item := NewHerdrItem(core, bar, 2)
 	require.NoError(t, item.NativePopup(t.Context(), herdrToggle, "a"))
 	sent := <-received
 	require.Equal(t, host, sent.Host)
 	require.InDelta(t, 900, sent.Anchor.X, 0)
 	require.Equal(t, nativemenu.Item{Title: "Agent a", Header: true}, sent.Items[0])
-	require.True(t, IsHerdrToggle(herdrToggleList))
-	require.False(t, IsHerdrToggle("list"))
+	_, err := parseHerdrPopup("list", "0")
+	require.Error(t, err, "only the actions behind bar items remain")
 
 	core.missing = "a"
 	require.Equal(t, "Agent unavailable", item.nativeDetails(t.Context(), "a")[1].Title)

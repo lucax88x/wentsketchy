@@ -71,7 +71,7 @@ func (i SensorsItem) Init(
 	return batches, nil
 }
 
-// SensorsMenuCommand opens the TG Pro popup.
+// SensorsMenuCommand opens the TG Pro menu.
 const SensorsMenuCommand = "sensors-menu"
 
 const tgProApp = "TG Pro"

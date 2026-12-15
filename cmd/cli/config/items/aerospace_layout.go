@@ -89,7 +89,7 @@ func (item *AerospaceItem) rebuildTree(ctx context.Context, batches Batches) (Ba
 	if err != nil {
 		return batches, err
 	}
-	// Preserve the ordering anchor and the independently managed shortcut popup.
+	// Preserve the ordering anchor and the independently managed shortcut help icon.
 	for _, name := range bar.Items {
 		if strings.HasPrefix(name, bracketItemPrefix+".") {
 			batches = batch(batches, s("--remove", name))

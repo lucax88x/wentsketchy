@@ -1,13 +1,14 @@
 #!/usr/bin/env zsh
 # Captures the gallery for GitHub Pages: the bar in every theme × style, each
-# widget on its own, and a few popups. It draws a real SketchyBar, so it runs
+# widget on its own, and the widget menus. It draws a real SketchyBar, so it runs
 # only in a dedicated, disposable macOS session (the Pages workflow's hosted
 # runner), never on a personal desktop.
 #
 #   WENTSKETCHY_DEDICATED_TEST_SESSION=1 WENTSKETCHY_BIN=/path/to/wentsketchy \
 #     zsh scripts/capture-screenshots.zsh OUTPUT_DIR
 #
-# Output: OUTPUT_DIR/screenshots/{bar,widgets,popups}/*.png and manifest.json.
+# Output: OUTPUT_DIR/screenshots/{bar,widgets,menus}/*.png and manifest.json.
+# The menus need Wentsketchy Menu.app in ~/Applications (build-menu-helper.sh --install).
 # AeroSpace is replaced by a stub with fixed workspaces and windows, so the
 # images do not depend on the runner. File names must match install.zsh's
 # bar_shot_url/widget_shot_url and site/gallery.js.
@@ -31,7 +32,9 @@ if [[ -z $bin ]]; then
   (cd "$repo" && go build -o "$work/wentsketchy" ./cmd/cli)
   bin=$work/wentsketchy
 fi
-mkdir -p "$out/screenshots/bar" "$out/screenshots/widgets" "$out/screenshots/popups"
+mkdir -p "$out/screenshots/bar" "$out/screenshots/widgets" "$out/screenshots/menus"
+[[ -x "$HOME/Applications/Wentsketchy Menu.app/Contents/MacOS/wentsketchy-menu" ]] ||
+  { print -u2 'missing the menu helper: run scripts/build-menu-helper.sh --install first'; exit 1; }
 
 # `sketchybar --query` can exit 0 with no server, so look for the process.
 if pgrep -qx sketchybar; then
@@ -141,8 +144,6 @@ write_config() {
     print -r -- "style: $2"
     print -r -- 'aerospace:'
     print -r -- '  help: true'
-    print -r -- 'popups:'
-    print -r -- '  native: false'
     local position list
     for position list in left "$3" right "$4" center "${5-}"; do
       [[ -n $list ]] || continue
@@ -212,7 +213,7 @@ widget_names=(${(f)"$(print -r -- $catalog | awk -F'\t' '$1 == "widget" { print 
 demo_left='main_icon aerospace'
 demo_right='cpu controls battery date'
 # Rows of tab-separated fields, turned into manifest.json at the end.
-: >"$work/bar.tsv" >"$work/widgets.tsv" >"$work/popups.tsv"
+: >"$work/bar.tsv" >"$work/widgets.tsv" >"$work/menus.tsv"
 
 # ── every theme × style ─────────────────────────────────────────────────────
 for theme in $themes; do
@@ -242,29 +243,69 @@ for widget in $widget_names; do
   fi
 done
 
-# ── popups ──────────────────────────────────────────────────────────────────
+# ── widget menus ────────────────────────────────────────────────────────────
+# Menus are native macOS menus drawn by the helper below the bar, so they are
+# found in the window list rather than in SketchyBar's item bounds.
+cat >"$work/menu-rect.js" <<'JXA'
+ObjC.import('CoreGraphics');
+// argv: PID. Prints the union of the process's on-screen menu windows as x,y,x2,y2.
+function run(argv) {
+  const pid = Number(argv[0]);
+  const list = ObjC.deepUnwrap(ObjC.castRefToObject(
+    $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)));
+  const rects = list
+    .filter(w => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer > 0)
+    .map(w => w.kCGWindowBounds)
+    .filter(b => b.Width > 4 && b.Height > 4);
+  if (!rects.length) return '';
+  const x = Math.min(...rects.map(b => b.X)), y = Math.min(...rects.map(b => b.Y));
+  const x2 = Math.max(...rects.map(b => b.X + b.Width)), y2 = Math.max(...rects.map(b => b.Y + b.Height));
+  return [x, y, x2, y2].map(Math.round).join(',');
+}
+JXA
+
+# Prints the open menu's bounds as x,y,x2,y2, or nothing.
+menu_rect() {
+  local pid
+  pid=$(pgrep -x wentsketchy-menu | head -1) || return 0
+  osascript -l JavaScript "$work/menu-rect.js" "$pid" 2>/dev/null || true
+}
+
 write_config $look_theme $look_style "$demo_left" "$demo_right"
 render $look_theme
-# name command (both take toggle and close)
-for name command in calendar date-calendar cpu-processes cpu-processes aerospace-help aerospace-help; do
-  "$bin" $command toggle >/dev/null 2>&1 || { print -r -- "skipped popup $name"; continue; }
-  sleep 3
-  file=screenshots/popups/$name.png
-  if capture_items "$out/$file"; then
-    print -r -- "$name"$'\t'"$file" >>"$work/popups.tsv"
-    print -r -- "captured $file"
+for i in {1..20}; do pgrep -qx wentsketchy-menu && break; sleep 0.5; done
+pgrep -qx wentsketchy-menu || { print -u2 'the menu helper did not start'; exit 1; }
+# name command; every menu command takes toggle, and a second toggle closes it.
+for name command in theme theme calendar date-calendar cpu-processes cpu-processes \
+  aerospace-help aerospace-help wifi-details wifi-details; do
+  "$bin" $command toggle >/dev/null 2>&1 || { print -r -- "skipped menu $name: toggle failed"; continue; }
+  rect=''
+  for i in {1..20}; do rect=$(menu_rect); [[ -n $rect ]] && break; sleep 0.25; done
+  if [[ -z $rect ]]; then
+    print -r -- "skipped menu $name: no menu window appeared"
+    continue
   fi
-  "$bin" $command close >/dev/null 2>&1 || true
-  sleep 1
+  sleep 1.5 # let live menus fill in
+  rect=$(menu_rect)
+  [[ -n $rect ]] || { print -r -- "skipped menu $name: the menu closed early"; continue; }
+  # The menu plus the strip of bar above it, so the widget it belongs to shows.
+  mx=${rect%%,*} rest=${rect#*,}; rest=${rest#*,}; mx2=${rest%%,*}; my2=${rest#*,}
+  file=screenshots/menus/$name.png
+  screencapture -x -R"$(( mx - 12 )),0,$(( mx2 - mx + 24 )),$(( my2 + 12 ))" "$out/$file"
+  print -r -- "$name"$'\t'"$file" >>"$work/menus.tsv"
+  print -r -- "captured $file"
+  "$bin" $command toggle >/dev/null 2>&1 || true
+  for i in {1..20}; do [[ -z $(menu_rect) ]] && break; sleep 0.25; done
+  sleep 0.5
 done
 
 # ── manifest ────────────────────────────────────────────────────────────────
 jq -n \
   --arg generated "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg version "$("$bin" version)" \
-  --rawfile bar "$work/bar.tsv" --rawfile widgets "$work/widgets.tsv" --rawfile popups "$work/popups.tsv" '
+  --rawfile bar "$work/bar.tsv" --rawfile widgets "$work/widgets.tsv" --rawfile menus "$work/menus.tsv" '
   def rows: split("\n") | map(select(length > 0) | split("\t"));
   { generated: $generated, version: $version,
     bar: ($bar | rows | map({ theme: .[0], style: .[1], file: .[2] })),
     widgets: ($widgets | rows | map({ name: .[0], file: .[1] })),
-    popups: ($popups | rows | map({ name: .[0], file: .[1] })) }' >"$out/manifest.json"
-print -r -- "wrote $out/manifest.json: $(jq -r '"\(.bar | length) bar, \(.widgets | length) widget, \(.popups | length) popup screenshots"' "$out/manifest.json")"
+    menus: ($menus | rows | map({ name: .[0], file: .[1] })) }' >"$out/manifest.json"
+print -r -- "wrote $out/manifest.json: $(jq -r '"\(.bar | length) bar, \(.widgets | length) widget, \(.menus | length) menu screenshots"' "$out/manifest.json")"

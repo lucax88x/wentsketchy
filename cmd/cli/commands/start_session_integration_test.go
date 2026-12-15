@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/console"
-	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar/query"
 	"github.com/lucax88x/wentsketchy/internal/testutils"
 	"github.com/spf13/viper"
@@ -251,25 +250,6 @@ func TestIntegrationStartSessionLifecycle(t *testing.T) {
 			require.NotContains(t, fixture.server.output.String(), "Item not found")
 		})
 	}
-}
-
-func TestIntegrationCPUOnlyPopupWatcherLifecycle(t *testing.T) {
-	testutils.RequireNativeSession(t)
-	fixture := newSessionTestFixture(t)
-	require.NoError(t, os.WriteFile(filepath.Join(fixture.Dir, "config.yaml"), []byte("right: [cpu]\n"), 0600))
-	process := fixture.startCLI(t)
-	scope := fixture.PopupWatchScope()
-	require.Eventually(t, func() bool { return popupwatch.Available(scope) }, 8*time.Second, 25*time.Millisecond)
-	select {
-	case <-process.done:
-		t.Fatal("CPU-only start exited before popup dismissal could run")
-	default:
-	}
-	require.Empty(t, fixture.subscriberPIDs())
-	require.NoError(t, process.cmd.Process.Signal(syscall.SIGTERM))
-	process.wait(t)
-	require.NoError(t, process.err)
-	require.NoFileExists(t, popupwatch.SocketPath(scope))
 }
 
 func TestIntegrationStartFromSketchybarrc(t *testing.T) {

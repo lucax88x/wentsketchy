@@ -33,11 +33,11 @@ func runMenuHelper(ctx context.Context, di *wentsketchy.Wentsketchy) {
 		_, err = os.Stat(path)
 	}
 	if err != nil {
-		logger.WarnContext(ctx, "native menu helper not installed; using SketchyBar popups",
+		logger.WarnContext(ctx, "menu helper not installed; widget menus will not open. Install it with install.zsh or bun run menu:install",
 			"path", path, "error", err)
 		return
 	}
-	scope := items.PopupScope(di.Sketchybar)
+	scope := items.MenuScope(di.Sketchybar)
 	for ctx.Err() == nil {
 		ran, err := runMenuHelperOnce(ctx, logger, path, scope)
 		if ctx.Err() != nil {

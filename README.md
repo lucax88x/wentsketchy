@@ -21,7 +21,7 @@ today, it supports:
 - bluetooth (connected device and native Bluetooth menu)
 - audio (output volume and native Sound menu)
 - controls (Wi-Fi, Bluetooth and audio in one card)
-- date (weekday, date, and time with a month calendar popup)
+- date (weekday, date, and time with a month calendar menu)
 - herdr (desktop app / Herdr Core agents, including connected machines)
 
 ## Install
@@ -41,7 +41,7 @@ The installer runs on macOS only. It:
 4. writes `~/.config/sketchybar/config.yaml` after validating it with
    `wentsketchy config check`, and shows a diff before replacing an existing one;
 5. checks what your widgets need (AeroSpace ≥ 0.21.0-Beta and a matching app/CLI, Stats,
-   `hc`), installs the optional Wi-Fi and native-menu helpers, writes `sketchybarrc`, and
+   `hc`), installs the menu helper and the optional Wi-Fi helper, writes `sketchybarrc`, and
    starts or reloads SketchyBar.
 
 Nothing is installed without asking. Replaced files are kept as `*.bak.<timestamp>`.
@@ -82,8 +82,6 @@ exec "$HOME/bin/wentsketchy" start
 
 SketchyBar invokes the compiled update command with the widget event in its environment. With the aerospace widget enabled, start owns one subscription and reconciles the window list every minute.
 
-Popup content is created on first open instead of at startup. Wi-Fi, Date, CPU Processes,
-AeroSpace help, and Herdr popups reuse their rows across callback processes.
 Startup readiness queries use bounded exponential backoff while native drawing
 is busy.
 
@@ -92,7 +90,7 @@ Diagnostics use readable, colored text on stderr and JSON lines in
 colors. Files always capture Debug detail;
 the console defaults to Info. Use `wentsketchy --debug start` for detailed console
 output too. Successful callbacks and external-command timings are Debug records,
-with the command, widget/event or popup action, duration, and outcome. Every
+with the command, widget/event or menu action, duration, and outcome. Every
 invocation has its own `invocation_id` and PID so records from callback processes
 can be distinguished from the persistent `start` process. Command results remain
 on stdout.
@@ -127,7 +125,7 @@ session marker before subscriber updates and once per second while idle. If
 SketchyBar returns a valid inventory missing that marker, it exits with a
 session-ended error, cancels and reaps its subscribers, and releases the lock.
 Each session check retries failed queries for up to three seconds. A runtime
-verification timeout pauses widget and popup updates and keeps the existing
+verification timeout pauses widget updates and keeps the existing
 subscribers alive. The start loop retries verification for thirty seconds. If
 that window expires, it waits one minute before trying for another thirty
 seconds. Successful verification resumes updates and reconciles AeroSpace and
@@ -194,7 +192,7 @@ right:
 ```
 
 The card shows the Wi-Fi icon beside the network name when connected, sizing its
-single text line to the visible name. IP addresses appear only in the details popup.
+single text line to the visible name. IP addresses appear only in the details menu.
 It discovers the Wi-Fi interface instead of assuming `en0`, refreshes every 30 seconds, and updates
 on Wi-Fi changes and wake. macOS may redact the network name; the card then shows the connected
 icon alone. Association is independent of obtaining an IP address and does not
@@ -208,12 +206,9 @@ macOS requests them. The opener locates the Wi-Fi Accessibility identifier insid
 `MenuBarAgent` on newer macOS versions, with `ControlCenter` and `SystemUIServer`
 as compatibility candidates. It times out after eight seconds and reports failures.
 
-Right-click opens connection details: status, network name, interface, IP, subnet
-mask, router, and hostname. Refresh collects a new snapshot; Close or moving the
-pointer outside dismisses the popup. Network names hidden by macOS are shown as
-`Hidden by macOS`. Callbacks
-run in fresh processes and reuse popup rows rather than retaining process-local
-state. `wentsketchy wifi-menu` and `wentsketchy wifi-details toggle` also invoke
+Right-click opens connection details as a native menu: status, network name,
+interface, IP, subnet mask, router, and hostname, read fresh each time it opens.
+Network names hidden by macOS are shown as `Hidden by macOS`. `wentsketchy wifi-menu` and `wentsketchy wifi-details toggle` also invoke
 the respective actions when the widget is enabled.
 
 To show a network name redacted by macOS, build and install the optional native
@@ -273,7 +268,7 @@ them. `wentsketchy audio-menu` opens the same menu when the widget is enabled.
 
 `controls` puts the `wifi`, `bluetooth` and `audio` widgets in one shared card, in that
 order. Each keeps its own icon, label, refresh, click menu and, for Wi-Fi, the
-right-click details popup; only the frame is shared. List `controls` instead of the three
+right-click details menu; only the frame is shared. List `controls` instead of the three
 widgets, since a widget cannot appear both on its own and inside `controls`:
 
 ```yaml
@@ -314,17 +309,10 @@ primary/secondary text. Its fill adapts to the configured foreground for contras
 on light and dark backdrops. Fixed text columns keep their widths stable as readings
 change. CPU user/system histories occupy two small tracks beside the text.
 
-Click anywhere on the CPU card to open **Processes**, a read-only list of all
-processes, sorted by CPU usage (descending) with PID, CPU %, memory %, and process
-name. Idle processes are included, and a process can exceed 100% CPU across cores.
-Use the chevrons to browse 15 processes per page, the refresh icon to update the current
-page, and the close icon or CPU card to dismiss. Opening, paging, and refreshing each
-collect a fresh snapshot; the popup does not poll in the background. If processes
-exit and the page count shrinks, navigation clamps to the last available page.
-
-Popups open with a lightweight skeleton before discovering processes or querying
-bindings and agents. The result replaces the skeleton when ready. Close and Back
-remain responsive during loading; paging and refresh controls return with the result.
+Click anywhere on the CPU card to open **Processes**, a read-only menu of the 40
+busiest processes, sorted by CPU usage (descending) with PID, CPU %, memory %, and
+process name. A process can exceed 100% CPU across cores. The list refreshes every
+2 seconds while the menu is open, and stops when it closes.
 
 CPU and sensors refresh every four seconds. The native macOS CPU collector uses
 Mach counters sampled over 200 ms; the top-process query runs during that window.
@@ -340,7 +328,7 @@ line shows the highest valid sensor reading followed by the average of `[TC…]`
 sensors. Fan RPM is the highest speed across all fans; stopped fans show `Fans Off`
 and an explicit zero-fan report shows `No Fans`.
 
-Clicking the sensors card presses TG Pro's menu bar icon, which opens its popup. Grant
+Clicking the sensors card presses TG Pro's menu bar icon, which opens its menu. Grant
 Accessibility and System Events Automation permissions to the launcher if macOS requests
 them. Where macOS hides the icon from Accessibility, the click opens TG Pro instead.
 `wentsketchy sensors-menu` does the same when the widget is enabled.
@@ -356,7 +344,7 @@ launch SketchyBar or access live desktop services. The legacy
 
 Run native UI and hardware checks **only in a dedicated macOS login session or
 runner**, with SketchyBar and the required helpers installed. These tests can
-display bars, popups, and the optional native Wi-Fi menu. A separately named
+display bars and native menus. A separately named
 SketchyBar process shares the desktop; it is not a separate GUI session.
 
 ```sh
@@ -488,7 +476,7 @@ or run `wentsketchy style` to list styles and `wentsketchy style <name>` to swit
 
 In `merged`, the theme's bar color fills the strips. Each strip covers the items a
 position creates at startup, so items added later between them stay inside it.
-Popups keep their rounded, outlined frame in every style. The choice is saved in
+The choice is saved in
 `.wentsketchy-style`. `style:` in `config.yaml` sets the style used until one is picked:
 
 ```yaml
@@ -517,7 +505,7 @@ colors:
 
 ## Borders
 
-Widget and popup outer frames share border thickness and corner radius. Add this to
+Widget outer frames share border thickness and corner radius. Add this to
 `~/.config/sketchybar/config.yaml` and reload SketchyBar:
 
 ```yaml
@@ -529,9 +517,9 @@ border:
 Each omitted field uses the default shown above. Values must be non-negative integers:
 `width: 0` hides outlines and `radius: 0` gives square corners. These defaults replace
 the thicker pill-shaped borders previously used by some widgets. Frame heights and
-spacing stay widget-specific; popup rows, bodies, and graphs remain borderless.
+spacing stay widget-specific; graphs remain borderless.
 The AeroSpace help control uses a plain question mark with no border or background.
-Use `colors.border` for the outline color; popups keep their reduced border opacity.
+Use `colors.border` for the outline color.
 Settings apply at startup and in event callbacks.
 
 ## App icons
@@ -540,16 +528,13 @@ The app-name map is generated from [sketchybar-app-font v3.0.42](https://github.
 
 ## AeroSpace shortcut help
 
-The aerospace widget includes a bordered question-circle help icon that toggles
-a SketchyBar popup listing shortcuts, their modes, and their commands. Use the chevrons to browse 15
-bindings at a time, and the help icon or close control to dismiss it. Long command labels
-scroll automatically. Rows are a reference and never execute bindings.
+The aerospace widget includes a question-mark help icon that opens a menu of every
+shortcut, grouped by binding mode, with its command. Rows are a reference and never
+execute bindings.
 
-Each opening or page change reads `aerospace config --get mode --json`, so the
-popup reflects the configuration loaded by AeroSpace, including all binding modes.
-Reload AeroSpace after editing its config to see changes. Comments and disabled
-bindings are excluded. The popup uses SketchyBar controls only; it has no text
-search or keyboard interaction. No additional helper is required.
+Each opening reads `aerospace config --get mode --json`, so the menu reflects the
+configuration loaded by AeroSpace, including all binding modes. Reload AeroSpace
+after editing its config to see changes. Comments and disabled bindings are excluded.
 
 The help icon is enabled by default. To hide it while keeping the workspace widget,
 set this in `~/.config/sketchybar/config.yaml` and reload SketchyBar:
@@ -582,7 +567,7 @@ Working (blue) and Waiting (amber) agents get separate compact bot icons with no
 status labels. Ready, Finished (green), and Error (red) agents each collapse into
 one bot icon with a numeric count. Unknown states remain separate. Click a
 counted icon to browse that status's agents. Groups expand and collapse using
-the same eased width animation as AeroSpace. Status text appears in the popup.
+the same eased width animation as AeroSpace. Status text appears in the menu.
 The visible left-to-right order is Working, Waiting, Unknown, Finished (`done`),
 Error, Ready (`idle`), then overflow. Individual agents are ordered by address
 within each status. With `left_notch`, Herdr sits immediately left of the notch,
@@ -593,9 +578,9 @@ An agent disappears when it exits or returns to a shell. The widget never change
 Herdr's acknowledgment state or drives an agent.
 
 Click a bot for its address, machine, workspace/tab, directory, status, and any
-reported title, message, progress, or blocking reason. Click `+N` to browse
-remaining agents ten at a time, then click a row for details. Popups refresh on
-opening and page changes; the close icon dismisses them. The back arrow returns from details to the agent list.
+reported title, message, progress, or blocking reason. Click `+N`, or a counted
+icon, for a menu of those agents; each row opens a submenu with its details. Menus
+read fresh data each time they open.
 
 `max_visible` limits individual Working, Waiting, and Unknown icons and defaults
 to six when omitted or zero; Working agents get first access to that limit.
@@ -607,36 +592,31 @@ the list every minute as a recovery measure. Core's CLI may start Core if it is
 stopped. Missing or unreachable Core shows a red bot and retries with backoff;
 an empty connected Core shows a muted bot. Shutdown cancels and reaps the subscriber.
 
-## Native menus (experimental)
+## Widget menus
 
-Popups drawn by SketchyBar create and order one native window per row each time
-they open. Native macOS menus open instantly instead, with keyboard navigation,
-type-to-select, and dismissal on a click outside or Esc. They follow the system
-appearance rather than the bar theme. Supported so far:
+Clicking a widget opens a native macOS menu: the theme menu (Apple icon), the
+calendar, CPU processes, AeroSpace shortcuts, Wi-Fi details, and Herdr agents.
+Menus open instantly under the clicked widget, on the display that was clicked,
+with keyboard navigation, type-to-select, and dismissal on a click outside or Esc.
+They follow the system appearance rather than the bar theme. Clicking the widget
+again closes its menu.
 
-- the theme menu (Apple icon);
-- the calendar, shown as the system month view with its own month arrows;
-- CPU processes: the 40 busiest, refreshed every 2 seconds while the menu is open;
-- AeroSpace help: every binding in one scrollable menu, grouped by mode;
-- Herdr: agent details, and the overflow and status-group lists, whose rows open
-  submenus with each agent's details.
+- the calendar is the system month view, with its own month arrows;
+- CPU processes lists the 40 busiest, refreshed every 2 seconds while the menu is open;
+- AeroSpace help shows every binding in one scrollable menu, grouped by mode;
+- Herdr lists show each agent's details in a submenu.
 
-Wi-Fi details still use a SketchyBar popup. Build and install the helper with
+The menus are drawn by a small helper app, Wentsketchy Menu.app, which
+`install.zsh` installs with the binary. From a clone, build and install it with
 Apple Command Line Tools:
 
 ```sh
 bun run menu:install
 ```
 
-Then enable it in `config.yaml` and restart wentsketchy:
-
-```yaml
-popups:
-  native: true
-```
-
-To update the helper, run `bun run menu:install` again: it stops the running
-helper, and `wentsketchy start` relaunches the new build within a few seconds.
+Run it again to update the helper: it stops the running helper, and
+`wentsketchy start` relaunches the new build within a few seconds. Without the
+helper, clicks on these widgets do nothing and the log says how to install it.
 
 `wentsketchy start` runs the helper for its session, restarts it if it exits, and
 stops it on shutdown; the helper also exits when its parent does. Clicks still run
@@ -644,71 +624,10 @@ in fresh processes: each sends the rows and row commands to the helper over a
 socket private to the user and the SketchyBar instance. The helper runs a row's
 command with `/bin/sh -c`, as SketchyBar runs click scripts. A live menu names a
 refresh command, such as `wentsketchy cpu-processes items`, which prints the rows
-as JSON; the helper reruns it while the menu is open. Without the helper,
-or if it does not answer, the SketchyBar popup opens instead.
+as JSON; the helper reruns it while the menu is open.
 
-## Reusing popup presentation
+To add a menu to a widget, build its rows as `[]nativemenu.Item` and open them with
+`showNativeMenu`, anchored on the widget's items; see
+`cmd/cli/config/items/native_menu.go`. Its command uses `newMenuCmd`, which accepts
+`toggle`.
 
-Date, CPU Processes, AeroSpace help, and Herdr details/overflow share the renderer in
-`cmd/cli/config/items/popup.go`. It owns the frame, theme-aware fill, fonts,
-column widths, row spacing, text cleanup, title/header, and paging controls.
-Widgets supply their data and callback scripts rather than styling each row.
-
-Popups use compact 24-point rows, consistent insets, semibold titles, and muted
-column headings and detail keys. CPU numeric columns keep their monospaced font.
-Empty/error messages appear below the title and clear stale content.
-Controls sit together in one centered horizontal footer, using the configured
-icon font and separate 32-point click targets: `` previous page, `` next page, `` refresh,
-`` close, and `` back to the agent list. Page counts remain in list titles;
-unavailable navigation controls are hidden.
-
-The shared renderer uses one outer frame around transparent vertical content and
-a horizontal footer. Both sections share the same width and a single border.
-`view.load` displays the skeleton, collects outside the UI lock, and commits the
-result only if that load is still current. UI changes use `contents`, `layout`,
-and `present` under the existing lock. Closing hides both parts together.
-
-Shared popups close when the pointer leaves their widget and popup area, including
-when clicking elsewhere. Moving from a widget into its popup, or between popup
-rows and controls, keeps it open. Close buttons and click-to-toggle remain available.
-SketchyBar's `mouse.exited.global` event provides immediate dismissal. While a
-popup is open, the existing start loop also checks pointer position every 100 ms
-to cover missed native exit events. This needs no input-monitoring permission,
-separate helper process, or widget data collection.
-
-After creating a popup host item, use `newPopup(host, popupPageSize).init(batches)`
-to configure its frame and dismissal listener. Content rows and footer controls are created lazily on
-first open and reused by subsequent callbacks. Supply `popupPage` with a title, optional header,
-`[]popupEntry`, page index, and an action builder to render a list. `view.row` and
-`view.reset` handle detail views using the same styles; `view.control` renders icon actions.
-Key/value widths and popup
-alignment can be adjusted per view. Empty/error messages clear stale rows and
-retain Refresh and Close controls for paged views.
-
-Use `view.load` for callbacks that discover data. Its Close callback and optional
-Back callback remain usable while loading. Each load gets a generation stored as
-a harmless no-op script on the non-polling body item; this coordinates fresh
-callback processes without caching widget data. Closing or removing a popup, or
-starting a newer load, invalidates older results. The generation is cleared when
-the result is applied. `view.apply` remains available for prepared presentation batches.
-
-`init` also registers a hidden dismissal listener with no polling interval.
-`view.page` enables it using the page's Close callback; detail views use
-`view.open(batches, closeScript)`. Use `view.close` whenever hiding a popup so its
-listener is disabled and its script cleared in the same batch. The listener runs
-the Close callback only for `mouse.exited.global`; forced updates and unrelated
-events do not dismiss the popup or collect widget data.
-
-After presenting a popup, the shared renderer sends its native bounds over a
-private local socket to the start loop. The pointer fallback does no native
-queries while the pointer remains inside, except on a mouse press. Before hiding
-anything, it rechecks current bounds and visibility under the existing UI lock.
-It invalidates pending loads through the same shared close helper. The socket is
-removed when start shuts down; standalone callbacks retain native exit handling.
-
-`newPagedPopupCmd` supplies the `toggle|close|page [index]` callback command for
-paged widgets. CPU and help serialize UI changes with `withPopupLock`; Herdr keeps
-its existing UI lock shared with agent reconciliation. Data collection runs outside
-these locks so dismissal and reconciliation do not wait for it. Visibility stays in
-SketchyBar, and each callback reads fresh data. Display text never becomes a row
-click command unless the widget explicitly supplies a trusted action.

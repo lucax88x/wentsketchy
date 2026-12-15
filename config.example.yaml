@@ -31,12 +31,7 @@ herdr:
 # vpn:
 #   providers: [globalprotect, forti]
 
-# Show popups as native macOS menus (experimental; all but Wi-Fi details).
-# Needs the helper: bun run menu:install
-# popups:
-#   native: true
-
-# Show the AeroSpace shortcut popup icon (enabled by default).
+# Show the AeroSpace shortcut menu icon (enabled by default).
 aerospace:
   help: true
 

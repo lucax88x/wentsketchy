@@ -11,17 +11,12 @@ import (
 )
 
 func NewDateCalendarCmd(ctx context.Context, logger *slog.Logger, viper *viper.Viper, output *console.Console) *cobra.Command {
-	return newPagedPopupCmd(ctx, logger, viper, output, "date-calendar", "Show the month calendar", func(
-		ctx context.Context, di *wentsketchy.Wentsketchy, action string, month int,
+	return newMenuCmd(ctx, logger, viper, output, "date-calendar", "Show the month calendar", func(
+		ctx context.Context, di *wentsketchy.Wentsketchy,
 	) error {
 		if !di.Config.Cfg.Enabled("date") {
 			return nil
 		}
-		if tryNativeMenu(ctx, di, action, func() error {
-			return di.Config.Items.Date.NativeCalendar(ctx, di.Sketchybar)
-		}) {
-			return nil
-		}
-		return di.Config.Items.Date.Popup(ctx, di.Sketchybar, action, month)
+		return di.Config.Items.Date.NativeCalendar(ctx, di.Sketchybar)
 	})
 }

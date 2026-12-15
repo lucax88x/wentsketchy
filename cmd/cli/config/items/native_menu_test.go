@@ -1,4 +1,4 @@
-//nolint:testpackage // Verify the native menu request through the shared popup fakes.
+//nolint:testpackage // Verify native menu requests through the shared fakes.
 package items
 
 import (
@@ -19,7 +19,7 @@ import (
 )
 
 func TestUnitNativeThemeMenuRequest(t *testing.T) {
-	bar := &pointerTestBar{processPopupBar: &processPopupBar{props: map[string]map[string]string{mainIconItemName: {}}},
+	bar := &menuTestBar{itemsTestBar: &itemsTestBar{props: map[string]map[string]string{mainIconItemName: {}}},
 		bounds: map[string][]popupwatch.Rect{mainIconItemName: {
 			{X: 0, Y: 0, Width: 40, Height: 32}, {X: 1800, Y: 0, Width: 40, Height: 32},
 		}}}
@@ -31,7 +31,7 @@ func TestUnitNativeThemeMenuRequest(t *testing.T) {
 	themeMenu, anchors := nativemenu.Menu{Host: mainIconItemName, Items: entries}, []string{mainIconItemName}
 	require.ErrorIs(t, showNativeMenu(t.Context(), bar, themeMenu, anchors, pointer), ErrNativeMenuUnavailable)
 
-	received := fakeMenuHelper(t, PopupScope(bar))
+	received := fakeMenuHelper(t, MenuScope(bar))
 	require.NoError(t, showNativeMenu(t.Context(), bar, themeMenu, anchors, pointer))
 	menu := <-received
 	require.Equal(t, mainIconItemName, menu.Host)
@@ -78,12 +78,12 @@ func fakeMenuHelper(t *testing.T, scope string) <-chan nativemenu.Menu {
 }
 
 func TestUnitNativeMenuAnchorsOnClickedSegment(t *testing.T) {
-	bar := &pointerTestBar{processPopupBar: &processPopupBar{props: map[string]map[string]string{cpuItemPercentName: {}}},
+	bar := &menuTestBar{itemsTestBar: &itemsTestBar{props: map[string]map[string]string{cpuItemPercentName: {}}},
 		bounds: map[string][]popupwatch.Rect{
 			cpuItemPercentName: {{X: 1500, Y: 0, Width: 40, Height: 32}},
 			cpuItemSysName:     {{X: 1600, Y: 0, Width: 30, Height: 32}},
 		}}
-	received := fakeMenuHelper(t, PopupScope(bar))
+	received := fakeMenuHelper(t, MenuScope(bar))
 	pointer := func() (popupwatch.Pointer, bool) {
 		return popupwatch.Pointer{Point: popupwatch.Point{X: 1610, Y: 10}}, true
 	}
@@ -112,9 +112,9 @@ func TestUnitNativeProcessItems(t *testing.T) {
 }
 
 func TestUnitNativeProcessesSendsRefresh(t *testing.T) {
-	bar := &pointerTestBar{processPopupBar: &processPopupBar{props: map[string]map[string]string{cpuItemPercentName: {}}},
+	bar := &menuTestBar{itemsTestBar: &itemsTestBar{props: map[string]map[string]string{cpuItemPercentName: {}}},
 		bounds: map[string][]popupwatch.Rect{cpuItemPercentName: {{X: 1500, Y: 0, Width: 40, Height: 32}}}}
-	received := fakeMenuHelper(t, PopupScope(bar))
+	received := fakeMenuHelper(t, MenuScope(bar))
 	item := NewCPUItem(testutils.CreateTestLogger(), widgetRunnerFunc(func(context.Context, string, ...string) (string, error) {
 		return "7 12.5 1.0 Busy", nil
 	}))
@@ -128,9 +128,9 @@ func TestUnitNativeProcessesSendsRefresh(t *testing.T) {
 }
 
 func TestUnitNativeCalendarRequest(t *testing.T) {
-	bar := &pointerTestBar{processPopupBar: &processPopupBar{props: map[string]map[string]string{dateItemName: {}}},
+	bar := &menuTestBar{itemsTestBar: &itemsTestBar{props: map[string]map[string]string{dateItemName: {}}},
 		bounds: map[string][]popupwatch.Rect{dateItemName: {{X: 1700, Y: 0, Width: 120, Height: 32}}}}
-	received := fakeMenuHelper(t, PopupScope(bar))
+	received := fakeMenuHelper(t, MenuScope(bar))
 	now := time.Date(2026, time.December, 14, 9, 0, 0, 0, time.Local)
 	item := NewDateItem(&dateClock{now: now})
 	require.NoError(t, item.NativeCalendar(t.Context(), bar))

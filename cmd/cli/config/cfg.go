@@ -30,7 +30,6 @@ type Cfg struct {
 	Aerospace AerospaceConfig `yaml:"aerospace"`
 	Herdr     HerdrConfig     `yaml:"herdr"`
 	VPN       VPNConfig       `yaml:"vpn"`
-	Popups    PopupsConfig    `yaml:"popups"`
 	// Aliases maps widget names to native menu bar items ("owner,name").
 	Aliases map[string]string `yaml:"aliases"`
 }
@@ -55,13 +54,6 @@ func (cfg BarConfig) Validate() error {
 	default:
 		return fmt.Errorf("config: bar.topmost must be off, on, or window, got %q", cfg.TopmostMode())
 	}
-}
-
-// PopupsConfig selects how popups are drawn.
-type PopupsConfig struct {
-	// Native shows supported popups as native macOS menus through the
-	// Wentsketchy Menu helper, falling back to SketchyBar popups without it.
-	Native bool `yaml:"native"`
 }
 
 // VPNConfig picks the VPN clients the vpn widget shows, in order.

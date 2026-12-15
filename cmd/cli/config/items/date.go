@@ -2,7 +2,6 @@ package items
 
 import (
 	"context"
-	"slices"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
@@ -28,7 +27,7 @@ func (item DateItem) Init(_ context.Context, position sketchybar.Position, batch
 	if err != nil {
 		return batches, err
 	}
-	click, err := dateAction("toggle", 0)
+	click, err := args.BuildCommand("date-calendar", menuToggleAction)
 	if err != nil {
 		return batches, err
 	}
@@ -56,7 +55,7 @@ func (item DateItem) Init(_ context.Context, position sketchybar.Position, batch
 	batches = batch(batches, s("--add", "item", dateItemName, position))
 	batches = batch(batches, m(s("--set", dateItemName), options.ToArgs()))
 	batches = batch(batches, s("--subscribe", dateItemName, events.SystemWoke, events.DisplayChange))
-	return datePopup().init(batches), nil
+	return batches, nil
 }
 
 func (item DateItem) Update(_ context.Context, batches Batches, _ sketchybar.Position, input *args.In) (Batches, error) {
@@ -64,34 +63,6 @@ func (item DateItem) Update(_ context.Context, batches Batches, _ sketchybar.Pos
 		batches = setLabel(batches, input.Event, dateItemName, item.clock.Now().Format(dateTimeFormat))
 	}
 	return batches, nil
-}
-
-// Popup uses absolute month numbers in callbacks so navigation survives fresh processes and year changes.
-func (item DateItem) Popup(ctx context.Context, bar sketchybar.API, action string, month int) error {
-	view := datePopup()
-	return withPopupLock(ctx, func() error {
-		state, err := bar.QueryBar(ctx)
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(state.Items, dateItemName) {
-			return nil
-		}
-		closed, err := view.closeRequest(ctx, bar, action)
-		if err != nil || closed {
-			return err
-		}
-		now := item.clock.Now()
-		if action != popupPageAction || month == 0 {
-			month = dateMonthIndex(now)
-		}
-		batches, err := dateMonthBatches(now, month)
-		if err != nil {
-			return err
-		}
-		batches = append(view.contents(state.Items), view.layout(batches, state.Position)...)
-		return view.present(ctx, bar, batches)
-	})
 }
 
 var _ WentsketchyItem = DateItem{}

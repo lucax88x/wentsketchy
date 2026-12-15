@@ -22,7 +22,6 @@ import (
 
 	"github.com/lucax88x/wentsketchy/internal/herdr"
 	"github.com/lucax88x/wentsketchy/internal/logging"
-	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 
 	"github.com/lucax88x/wentsketchy/internal/wentsketchy"
 
@@ -79,13 +78,10 @@ func runStartCmd() runner.RunE {
 
 func startSession(ctx context.Context, di *wentsketchy.Wentsketchy) error {
 	cfg := di.Config.Cfg
+	// Widgets with menus need the start session, which runs the menu helper.
 	if !cfg.Enabled("aerospace") && !cfg.Enabled("herdr") && !cfg.Enabled("cpu") &&
-		!cfg.Enabled("date") && !cfg.Enabled("wifi") {
-		if err := di.Config.Init(ctx); err != nil {
-			return err
-		}
-		prewarmPopups(ctx, di)
-		return nil
+		!cfg.Enabled("date") && !cfg.Enabled("wifi") && !cfg.Enabled("main_icon") {
+		return di.Config.Init(ctx)
 	}
 	lock, err := acquireStartLock()
 	if err != nil {
@@ -128,24 +124,10 @@ func runSubscribers(ctx context.Context, di *wentsketchy.Wentsketchy, session *b
 	}()
 	var aerospaceEvents chan barEvent
 	var herdrEvents chan herdr.Change
-	popupEvents := make(chan popupwatch.Entry, 16)
-	popups := items.NewPopupWatcher(di.Sketchybar)
 	workers.Go(func() {
-		defer logging.Panic(ctx, di.Logger.With("component", "popup_watcher"))
-		if err := popups.Listen(ctx, popupEvents); err != nil && ctx.Err() == nil {
-			di.Logger.WarnContext(ctx, "popup pointer watcher unavailable", "component", "popup_watcher", "error", err)
-		}
+		defer logging.Panic(ctx, di.Logger.With("component", "native_menu"))
+		runMenuHelper(ctx, di)
 	})
-	workers.Go(func() {
-		defer logging.Panic(ctx, di.Logger.With("component", "popup"))
-		prewarmPopups(ctx, di)
-	})
-	if di.Config.Cfg.Popups.Native {
-		workers.Go(func() {
-			defer logging.Panic(ctx, di.Logger.With("component", "native_menu"))
-			runMenuHelper(ctx, di)
-		})
-	}
 	if di.Config.Cfg.Enabled("aerospace") {
 		aerospaceEvents = make(chan barEvent, 1)
 		workers.Go(func() {
@@ -165,7 +147,7 @@ func runSubscribers(ctx context.Context, di *wentsketchy.Wentsketchy, session *b
 		marker = session.marker
 	}
 	di.Logger.InfoContext(ctx, "start ready", "component", "start", "session_marker", marker)
-	err := (&barLoop{di: di, session: session, popups: popups, popupEvents: popupEvents}).run(ctx, aerospaceEvents, herdrEvents)
+	err := (&barLoop{di: di, session: session}).run(ctx, aerospaceEvents, herdrEvents)
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -181,8 +163,6 @@ type barLoop struct {
 	herdrDirty      bool
 	herdrConnected  bool
 	herdrRetryAfter time.Time
-	popups          *items.PopupWatcher
-	popupEvents     <-chan popupwatch.Entry
 }
 
 func (loop *barLoop) run(ctx context.Context, aerospaceEvents <-chan barEvent, herdrEvents <-chan herdr.Change) error {
@@ -217,8 +197,6 @@ func (loop *barLoop) run(ctx context.Context, aerospaceEvents <-chan barEvent, h
 		case <-refreshC:
 			refreshC = nil
 			err = loop.refresh(ctx)
-		case entry := <-loop.popupEvents:
-			loop.popups.Update(entry)
 		case change := <-herdrEvents:
 			err = loop.herdrChange(ctx, change)
 		case event := <-aerospaceEvents:
@@ -257,7 +235,7 @@ func (loop *barLoop) aerospaceEvent(ctx context.Context, event barEvent) error {
 
 func (loop *barLoop) nextRefresh(now time.Time) time.Time {
 	var next time.Time
-	if loop.aerospaceDirty || loop.popups.Active() || (loop.herdrDirty && !loop.herdrRetryAfter.After(now)) {
+	if loop.aerospaceDirty || (loop.herdrDirty && !loop.herdrRetryAfter.After(now)) {
 		next = now.Add(100 * time.Millisecond)
 	}
 	if loop.herdrDirty && loop.herdrRetryAfter.After(now) && (next.IsZero() || loop.herdrRetryAfter.Before(next)) {
@@ -267,24 +245,7 @@ func (loop *barLoop) nextRefresh(now time.Time) time.Time {
 }
 
 func (loop *barLoop) refresh(ctx context.Context) error {
-	if err := loop.checkPopups(ctx); err != nil {
-		return err
-	}
 	return loop.flush(ctx)
-}
-
-func (loop *barLoop) checkPopups(ctx context.Context) error {
-	if loop.popups == nil {
-		return nil
-	}
-	err := loop.popups.Check(ctx, loop.session.verifiedInventory())
-	var sessionErr *sessionError
-	if errors.As(err, &sessionErr) {
-		return err
-	}
-	// A transient native query failure must not stop the bar's subscribers.
-	loop.logError(ctx, "popup_check", err)
-	return nil
 }
 
 func (loop *barLoop) logError(ctx context.Context, operation string, err error) {
@@ -464,20 +425,4 @@ func subscribeOnce(ctx context.Context, logger *slog.Logger, events chan<- barEv
 		return healthy, fmt.Errorf("subscription %s: %w; stderr=%q", reason, err, stderr.String())
 	}
 	return healthy, nil
-}
-
-// prewarmPopups creates popup windows once per bar start. Failure only costs
-// speed: each popup still creates its items and windows when first clicked.
-func prewarmPopups(ctx context.Context, di *wentsketchy.Wentsketchy) {
-	started := time.Now()
-	err := items.PrewarmPopups(ctx, di.Sketchybar)
-	if ctx.Err() != nil {
-		return
-	}
-	if err != nil {
-		di.Logger.WarnContext(ctx, "popup prewarm failed", "component", "popup", "error", err)
-		return
-	}
-	di.Logger.DebugContext(ctx, "popups prewarmed", "component", "popup",
-		"duration_ms", float64(time.Since(started).Microseconds())/1000)
 }

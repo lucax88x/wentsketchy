@@ -23,7 +23,7 @@ const themeApplyTimeout = 20 * time.Second
 
 func NewThemeMenuCmd(ctx context.Context, logger *slog.Logger, viper *viper.Viper, output *console.Console) *cobra.Command {
 	return &cobra.Command{
-		Use: items.ThemeMenuCommand + " " + items.ThemeToggleAction + "|" + items.ThemeCloseAction + "|" +
+		Use: items.ThemeMenuCommand + " " + items.ThemeToggleAction + "|" +
 			items.ThemeSelectAction + " <theme>|" + items.StyleSelectAction + " <style>",
 		Short: "Show the theme picker of the main icon", Args: themeMenuArgs,
 		RunE: func(_ *cobra.Command, argv []string) error {
@@ -45,26 +45,23 @@ func NewThemeMenuCmd(ctx context.Context, logger *slog.Logger, viper *viper.Vipe
 				if !di.Config.Cfg.Enabled("main_icon") {
 					return nil
 				}
-				if tryNativeMenu(ctx, di, argv[0], func() error {
+				return openMenu(ctx, di, func() error {
 					return di.Config.Items.MainIcon.NativeThemeMenu(ctx, di.Sketchybar)
-				}) {
-					return nil
-				}
-				return di.Config.Items.MainIcon.ThemeMenu(ctx, di.Sketchybar, argv[0])
+				})
 			})
 		},
 	}
 }
 
 func themeMenuArgs(_ *cobra.Command, argv []string) error {
-	if len(argv) == 1 && (argv[0] == items.ThemeToggleAction || argv[0] == items.ThemeCloseAction) {
+	if len(argv) == 1 && argv[0] == items.ThemeToggleAction {
 		return nil
 	}
 	if len(argv) == 2 && (argv[0] == items.ThemeSelectAction || argv[0] == items.StyleSelectAction) {
 		return nil
 	}
-	return errors.New("expected " + items.ThemeToggleAction + ", " + items.ThemeCloseAction + ", " +
-		items.ThemeSelectAction + " <theme>, or " + items.StyleSelectAction + " <style>")
+	return errors.New("expected " + items.ThemeToggleAction + ", " + items.ThemeSelectAction + " <theme>, or " +
+		items.StyleSelectAction + " <style>")
 }
 
 // NewThemeCmd lists the themes, or applies one by name.
@@ -145,11 +142,6 @@ func applyStyle(ctx context.Context, di *wentsketchy.Wentsketchy, name string) e
 func applyAppearance(
 	ctx context.Context, di *wentsketchy.Wentsketchy, kind, name string, save func(string) error,
 ) error {
-	if di.Config.Cfg.Enabled("main_icon") {
-		if err := di.Config.Items.MainIcon.CloseThemeMenu(ctx, di.Sketchybar); err != nil {
-			di.Logger.WarnContext(ctx, kind+": could not close menu", "error", err)
-		}
-	}
 	if err := save(name); err != nil {
 		return err
 	}

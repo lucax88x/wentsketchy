@@ -156,6 +156,7 @@
       if (!has("min:").some((min) => min.startsWith(`${cmd}=`))) parts.push(cmd === "hc" ? "Herdr Core (hc)" : `the ${cmd} command`);
     }
     for (const app of has("app:")) parts.push(`${app}.app`);
+    if (has("helper:").includes("menu")) parts.push("the menu helper app, for its menus");
     if (has("helper:").includes("wifi")) parts.push("the Wi-Fi helper app, for network names");
     const perms = has("perm:");
     if (perms.length) parts.push(`${perms.join(" and ")} permission${perms.length > 1 ? "s" : ""}`);
@@ -179,13 +180,17 @@
     );
   }
 
-  // ── popups: one screen, a tab per popup ──────────────────────────────────
-  const popupNames = { calendar: "Calendar", "cpu-processes": "Busiest processes", "aerospace-help": "AeroSpace shortcuts" };
-  if (manifest.popups.length) {
-    $("popups").hidden = false;
-    const tabs = manifest.popups.map((popup, index) => {
-      const tab = el("button", { type: "button", role: "tab", id: `tab-${popup.name}`, textContent: popupNames[popup.name] || popup.name });
-      tab.setAttribute("aria-controls", "popup-screen");
+  // ── menus: one screen, a tab per menu ────────────────────────────────────
+  const menuNames = {
+    theme: "Theme and style", calendar: "Calendar", "cpu-processes": "Busiest processes",
+    "aerospace-help": "AeroSpace shortcuts", "wifi-details": "Wi-Fi details",
+  };
+  const menus = manifest.menus || [];
+  if (menus.length) {
+    $("menus").hidden = false;
+    const tabs = menus.map((menu, index) => {
+      const tab = el("button", { type: "button", role: "tab", id: `tab-${menu.name}`, textContent: menuNames[menu.name] || menu.name });
+      tab.setAttribute("aria-controls", "menu-screen");
       tab.addEventListener("click", () => select(index));
       tab.addEventListener("keydown", (event) => {
         const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -193,7 +198,7 @@
         select((index + step + tabs.length) % tabs.length);
         tabs[(index + step + tabs.length) % tabs.length].focus();
       });
-      $("popup-tabs").append(tab);
+      $("menu-tabs").append(tab);
       return tab;
     });
     const select = (index) => {
@@ -201,10 +206,10 @@
         tab.setAttribute("aria-selected", String(i === index));
         tab.tabIndex = i === index ? 0 : -1;
       });
-      const popup = manifest.popups[index];
-      $("popup").src = popup.file;
-      $("popup").alt = `The ${popupNames[popup.name] || popup.name} popup open under the bar`;
-      $("popup-screen").setAttribute("aria-labelledby", tabs[index].id);
+      const menu = menus[index];
+      $("menu").src = menu.file;
+      $("menu").alt = `The ${menuNames[menu.name] || menu.name} menu open under the bar`;
+      $("menu-screen").setAttribute("aria-labelledby", tabs[index].id);
     };
     select(0);
   }

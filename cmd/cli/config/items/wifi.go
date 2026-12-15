@@ -43,14 +43,14 @@ func (item WiFiItem) cardItems(position sketchybar.Position) (Batches, []string,
 	if err != nil {
 		return nil, nil, err
 	}
-	details, err := wifiDetailsAction("toggle", 0)
+	details, err := args.BuildCommand("wifi-details", menuToggleAction)
 	if err != nil {
 		return nil, nil, err
 	}
 	click := `if [ "$BUTTON" = "right" ]; then ` + details + `; else ` + menu + `; fi`
 	content = initIconCard(content, wifiItemName, wifiDetailName, click)
 	content = batch(content, s("--subscribe", wifiItemName, events.WifiChange))
-	return wifiDetailsPopup().init(content), members, nil
+	return content, members, nil
 }
 
 func (item WiFiItem) Update(
@@ -71,7 +71,7 @@ func (item WiFiItem) Update(
 		// A network name hidden by macOS leaves the connected icon on its own.
 		label, icon, color = reading.ssid, icons.WiFi, settings.Sketchybar.IconColor
 	}
-	label = cleanPopupText(label)
+	label = cleanText(label)
 	return setIconCard(batches, input.Event, wifiItemName, label, icon, color,
 		iconCardWidth(item.measureText, label, wifiMaxNameCharacters), wifiMaxNameCharacters), nil
 }

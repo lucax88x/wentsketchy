@@ -32,7 +32,7 @@ build the same assets locally, run `sh scripts/build-release.sh v0.0.0-local dis
 ## Screenshots and GitHub Pages
 
 `.github/workflows/pages.yml` runs `scripts/capture-screenshots.zsh` on a disposable macOS
-runner. That run draws the bar for every theme × style, each widget and a few popups, with
+runner. That run draws the bar for every theme × style, each widget and the widget menus, with
 AeroSpace replaced by a stub. It then publishes the images, `manifest.json`,
 `catalog.json`, `install.zsh` and `site/` to GitHub Pages. The workflow runs on every
 published release, on changes to `site/` or the installer, and on demand:

@@ -18,9 +18,3 @@ type Pointer struct {
 	Point
 	Pressed bool
 }
-
-type Entry struct {
-	Host   string `json:"host"`
-	Width  int    `json:"width"`
-	Bounds []Rect `json:"bounds"`
-}

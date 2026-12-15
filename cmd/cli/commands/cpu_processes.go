@@ -15,31 +15,26 @@ import (
 )
 
 func NewCPUProcessesCmd(ctx context.Context, logger *slog.Logger, viper *viper.Viper, output *console.Console) *cobra.Command {
-	cmd := newPagedPopupCmd(ctx, logger, viper, output, "cpu-processes", "Show all processes ordered by CPU usage", func(
-		ctx context.Context, di *wentsketchy.Wentsketchy, action string, page int,
+	cmd := newMenuCmd(ctx, logger, viper, output, "cpu-processes", "Show the busiest processes", func(
+		ctx context.Context, di *wentsketchy.Wentsketchy,
 	) error {
 		if !di.Config.Cfg.Enabled("cpu") {
 			return nil
 		}
-		if tryNativeMenu(ctx, di, action, func() error {
-			return di.Config.Items.CPU.NativeProcesses(ctx, di.Sketchybar)
-		}) {
-			return nil
-		}
-		return di.Config.Items.CPU.Processes(ctx, di.Sketchybar, action, page)
+		return di.Config.Items.CPU.NativeProcesses(ctx, di.Sketchybar)
 	})
-	// "items" prints the native menu's rows; the menu helper runs it to refresh.
-	pagedArgs, pagedRun := cmd.Args, cmd.RunE
+	// "items" prints the menu's rows; the menu helper runs it to refresh.
+	menuArgs, menuRun := cmd.Args, cmd.RunE
 	cmd.Use += "|" + items.CPUProcessItemsAction
 	cmd.Args = func(cmd *cobra.Command, argv []string) error {
 		if len(argv) == 1 && argv[0] == items.CPUProcessItemsAction {
 			return nil
 		}
-		return pagedArgs(cmd, argv)
+		return menuArgs(cmd, argv)
 	}
 	cmd.RunE = func(cmd *cobra.Command, argv []string) error {
 		if argv[0] != items.CPUProcessItemsAction {
-			return pagedRun(cmd, argv)
+			return menuRun(cmd, argv)
 		}
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
