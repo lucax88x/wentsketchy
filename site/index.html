@@ -3,60 +3,70 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>wentsketchy — SketchyBar widgets for AeroSpace</title>
-  <meta name="description" content="A SketchyBar setup in Go: AeroSpace workspaces, CPU, sensors, Wi-Fi, Bluetooth, audio, calendar and more, with themes and styles.">
+  <title>wentsketchy: a SketchyBar for AeroSpace</title>
+  <meta name="description" content="A SketchyBar setup in Go: AeroSpace workspaces with app icons, CPU and sensors, Wi-Fi, Bluetooth, audio and a calendar, in nine themes and five styles.">
+  <meta name="theme-color" content="#1e1e2e">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap">
   <link rel="stylesheet" href="style.css">
   <script src="gallery.js" defer></script>
 </head>
 <body>
-  <header class="hero">
-    <p class="eyebrow">SketchyBar · AeroSpace · macOS</p>
-    <h1>wentsketchy</h1>
-    <p class="lede">A complete SketchyBar written in Go. AeroSpace workspaces with app icons, CPU and sensors, Wi-Fi,
-      Bluetooth, audio, a calendar, Herdr agents, and themes you can switch from the Apple icon.</p>
+  <a class="skip" href="#install">Skip to install</a>
 
-    <figure class="stage" id="hero-stage">
-      <img id="hero-bar" alt="The bar in the selected theme and style" hidden>
-      <figcaption id="hero-caption"></figcaption>
-    </figure>
-
-    <div class="install" id="install">
-      <span class="prompt" aria-hidden="true">$</span>
-      <code id="install-command">curl -fsSL https://lucax88x.github.io/wentsketchy/install.zsh | zsh</code>
-      <button type="button" id="copy" aria-label="Copy the install command">Copy</button>
-    </div>
-    <p class="hint">The installer checks prerequisites, asks which theme, style and widgets you want, validates
-      <code>config.yaml</code>, and backs up anything it replaces. Add <code>--dry-run</code> to preview, or
-      <a href="https://github.com/lucax88x/wentsketchy#install">read the options</a>.</p>
+  <header class="top">
+    <span class="wordmark">wentsketchy</span>
+    <nav aria-label="Project">
+      <a href="https://github.com/lucax88x/wentsketchy">Source</a>
+      <a href="https://github.com/lucax88x/wentsketchy/releases">Releases</a>
+    </nav>
   </header>
 
   <main>
-    <section id="gallery" aria-labelledby="gallery-title">
-      <h2 id="gallery-title">Themes and styles</h2>
-      <p class="section-lede">Any theme works with any style. Pick one of each to preview the bar.</p>
-      <div class="pickers">
-        <fieldset>
-          <legend>Theme</legend>
-          <div class="chips" id="themes"></div>
-        </fieldset>
-        <fieldset>
-          <legend>Style</legend>
-          <div class="chips" id="styles"></div>
-        </fieldset>
-      </div>
-      <figure class="stage">
-        <img id="gallery-bar" alt="" hidden>
-        <figcaption id="gallery-caption"></figcaption>
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">A menu bar built around your AeroSpace workspaces.</h1>
+      <p class="lede">wentsketchy replaces the macOS menu bar with a SketchyBar written in Go: workspaces with their app
+        icons, CPU and temperatures, Wi-Fi, Bluetooth, audio, a calendar and more. Pick a theme and a style to see it.</p>
+
+      <figure class="screen" id="screen">
+        <img id="bar" alt="" width="1024" height="41" hidden>
+        <p class="screen-empty" id="screen-empty" hidden></p>
       </figure>
+
+      <div class="pickers">
+        <div class="picker" role="group" aria-labelledby="themes-label">
+          <span class="picker-label" id="themes-label">Theme</span>
+          <div class="chips" id="themes"></div>
+        </div>
+        <div class="picker" role="group" aria-labelledby="styles-label">
+          <span class="picker-label" id="styles-label">Style</span>
+          <div class="chips" id="styles"></div>
+        </div>
+        <p class="picked" id="picked" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section id="install" aria-labelledby="install-title">
+      <h2 id="install-title">Install</h2>
+      <p>Paste this into Terminal. The installer checks what's missing, asks which theme, style and widgets you want,
+        and backs up anything it replaces.</p>
+      <div class="command">
+        <code id="install-command">curl -fsSL https://lucax88x.github.io/wentsketchy/install.zsh | zsh</code>
+        <button type="button" id="copy">Copy command</button>
+      </div>
+      <p class="aside">Add <code>-s -- --dry-run</code> after <code>zsh</code> to see every step without changing
+        anything. The <a href="https://github.com/lucax88x/wentsketchy#install">README</a> lists the other options and
+        how to uninstall.</p>
     </section>
 
     <section id="config" aria-labelledby="config-title">
-      <h2 id="config-title">One YAML file</h2>
-      <p class="section-lede">Everything on the bar comes from <code>~/.config/sketchybar/config.yaml</code>: the theme,
-        the style, and which widgets go where. The installer writes it for you; edit it any time and reload.</p>
+      <h2 id="config-title">Configure it in one file</h2>
+      <p>Everything on the bar comes from <code>~/.config/sketchybar/config.yaml</code>. The installer writes it for
+        you; this one matches what you picked above.</p>
       <div class="config">
         <pre class="yaml" aria-label="Example config.yaml"><code><span class="c"># ~/.config/sketchybar/config.yaml</span>
-<span class="k">theme</span>: <span class="v" id="config-theme">catppuccin-mocha</span>   <span class="c"># follows your pick above</span>
+<span class="k">theme</span>: <span class="v" id="config-theme">catppuccin-mocha</span>
 <span class="k">style</span>: <span class="v" id="config-style">outlined</span>
 
 <span class="c"># widgets, read left to right</span>
@@ -74,38 +84,42 @@
   <span class="k">radius</span>: <span class="v">9</span>
 <span class="k">colors</span>:
   <span class="k">background</span>: <span class="v">"0xff1e1e2e"</span></code></pre>
-        <ul class="config-notes">
-          <li><strong>Positions</strong>: <code>left</code>, <code>left_notch</code>, <code>center</code>,
-            <code>right_notch</code> and <code>right</code> take any of the widgets below.</li>
-          <li><strong>Check before reloading</strong>: <code>wentsketchy config check</code> reports mistakes such
-            as an unknown theme or widget.</li>
-          <li><strong>Apply</strong>: <code>sketchybar --reload</code>, or switch looks live with
-            <code>wentsketchy theme &lt;name&gt;</code> / <code>wentsketchy style &lt;name&gt;</code> or from the Apple
-            icon's menu.</li>
-          <li><strong>More options</strong>: popups, Herdr, VPN clients, menu-bar aliases and every color are in
-            <a href="https://github.com/lucax88x/wentsketchy/blob/main/config.example.yaml">config.example.yaml</a>.</li>
-        </ul>
+        <dl class="config-notes">
+          <dt>Where widgets go</dt>
+          <dd><code>left</code>, <code>left_notch</code>, <code>center</code>, <code>right_notch</code> and
+            <code>right</code> each take a list of the widgets below.</dd>
+          <dt>Check your edits</dt>
+          <dd><code>wentsketchy config check</code> points out an unknown theme, widget or color before you
+            reload.</dd>
+          <dt>Apply them</dt>
+          <dd>Run <code>sketchybar --reload</code>. To change the look without editing, use
+            <code>wentsketchy theme nord</code>, <code>wentsketchy style blocks</code>, or the Apple icon's menu.</dd>
+          <dt>Everything else</dt>
+          <dd>Popups, Herdr, VPN clients, menu-bar aliases and every color are in
+            <a href="https://github.com/lucax88x/wentsketchy/blob/main/config.example.yaml">config.example.yaml</a>.</dd>
+        </dl>
       </div>
     </section>
 
     <section id="widgets" aria-labelledby="widgets-title">
       <h2 id="widgets-title">Widgets</h2>
-      <p class="section-lede">List widgets under <code>left</code>, <code>left_notch</code>, <code>center</code>,
-        <code>right_notch</code> or <code>right</code> in <code>config.yaml</code>.</p>
-      <div class="grid" id="widget-grid"></div>
+      <p>Each one shown in catppuccin-mocha, with what it needs besides SketchyBar.</p>
+      <ul class="widgets" id="widget-list"></ul>
     </section>
 
     <section id="popups" aria-labelledby="popups-title" hidden>
       <h2 id="popups-title">Popups</h2>
-      <div class="grid popups" id="popup-grid"></div>
+      <p>Click a widget to open its popup.</p>
+      <div class="tabs" role="tablist" aria-labelledby="popups-title" id="popup-tabs"></div>
+      <figure class="screen popup-screen" id="popup-screen" role="tabpanel">
+        <img id="popup" alt="">
+      </figure>
     </section>
   </main>
 
   <footer>
-    <a href="https://github.com/lucax88x/wentsketchy">GitHub</a>
-    <a href="https://github.com/lucax88x/wentsketchy/releases">Releases</a>
-    <a href="install.zsh">install.zsh</a>
-    <span id="generated"></span>
+    <p id="generated">Screenshots are taken automatically on a fresh Mac for every release.</p>
+    <nav aria-label="Files"><a href="install.zsh">install.zsh</a><a href="catalog.json">catalog.json</a></nav>
   </footer>
 </body>
 </html>
