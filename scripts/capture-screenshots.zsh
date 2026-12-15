@@ -324,8 +324,9 @@ for i in {1..20}; do pgrep -qx wentsketchy-menu && break; sleep 0.5; done
 pgrep -qx wentsketchy-menu || { print -u2 'the menu helper did not start'; exit 1; }
 typeset -A menu_sums
 # name command; every menu command takes toggle, and a second toggle closes it.
+# Wi-Fi details is left out: the runner has no Wi-Fi, so it shows only N/A.
 for name command in theme theme-menu calendar date-calendar cpu-processes cpu-processes \
-  aerospace-help aerospace-help wifi-details wifi-details; do
+  aerospace-help aerospace-help; do
   [[ -z $(menu_rect) ]] || { menu_failed $name 'a previous menu is still open'; break; }
   "$bin" $command toggle >"$work/menu.out" 2>&1 || { menu_failed $name 'toggle failed'; continue; }
   rect=''
