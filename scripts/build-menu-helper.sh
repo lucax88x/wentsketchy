@@ -48,6 +48,6 @@ if [ "$menu_install" = 1 ]; then
   if pkill -TERM -x -U "$(id -u)" wentsketchy-menu; then
     printf '%s\n' 'Stopped the running helper; wentsketchy start relaunches the new build.'
   else
-    printf '%s\n' 'No helper was running. Native menus need popups.native: true in config.yaml and wentsketchy start.'
+    printf '%s\n' 'No helper was running; wentsketchy start launches the installed one.'
   fi
 fi

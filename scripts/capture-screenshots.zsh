@@ -264,6 +264,36 @@ function run(argv) {
 }
 JXA
 
+cat >"$work/windows.js" <<'JXA'
+ObjC.import('CoreGraphics');
+// Lists on-screen windows above the desktop: owner, pid, layer and bounds.
+function run() {
+  return ObjC.deepUnwrap(ObjC.castRefToObject(
+    $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)))
+    .filter(w => w.kCGWindowLayer > 0)
+    .map(w => `${w.kCGWindowOwnerName} pid=${w.kCGWindowOwnerPID} layer=${w.kCGWindowLayer} ` +
+      `${JSON.stringify(w.kCGWindowBounds)}`).join('\n');
+}
+JXA
+
+# When a menu does not show, keeps what explains it: the command's output, the
+# windows on screen, the helper's log lines and a full screenshot.
+debug=${WENTSKETCHY_SHOTS_DEBUG:-$work/debug}
+mkdir -p "$debug"
+menu_failed() {
+  local name=$1 reason=$2
+  print -r -- "skipped menu $name: $reason"
+  {
+    print -r -- "== $name: $reason"
+    print -r -- "-- command output"; cat "$work/menu.out" 2>/dev/null
+    print -r -- "-- helper: $(pgrep -lx wentsketchy-menu || print 'not running')"
+    print -r -- "-- windows above the desktop"; osascript -l JavaScript "$work/windows.js" 2>&1
+    print -r -- "-- menu log"
+    grep -h 'native_menu\|menu_helper\|menu helper' "$HOME/Library/Logs/wentsketchy/"*.jsonl 2>/dev/null | tail -15
+  } | tee -a "$debug/menus.txt"
+  screencapture -x "$debug/$name.png" || true
+}
+
 # Prints the open menu's bounds as x,y,x2,y2, or nothing.
 menu_rect() {
   local pid
@@ -276,18 +306,18 @@ render $look_theme
 for i in {1..20}; do pgrep -qx wentsketchy-menu && break; sleep 0.5; done
 pgrep -qx wentsketchy-menu || { print -u2 'the menu helper did not start'; exit 1; }
 # name command; every menu command takes toggle, and a second toggle closes it.
-for name command in theme theme calendar date-calendar cpu-processes cpu-processes \
+for name command in theme theme-menu calendar date-calendar cpu-processes cpu-processes \
   aerospace-help aerospace-help wifi-details wifi-details; do
-  "$bin" $command toggle >/dev/null 2>&1 || { print -r -- "skipped menu $name: toggle failed"; continue; }
+  "$bin" $command toggle >"$work/menu.out" 2>&1 || { menu_failed $name 'toggle failed'; continue; }
   rect=''
   for i in {1..20}; do rect=$(menu_rect); [[ -n $rect ]] && break; sleep 0.25; done
   if [[ -z $rect ]]; then
-    print -r -- "skipped menu $name: no menu window appeared"
+    menu_failed $name 'no menu window appeared'
     continue
   fi
   sleep 1.5 # let live menus fill in
   rect=$(menu_rect)
-  [[ -n $rect ]] || { print -r -- "skipped menu $name: the menu closed early"; continue; }
+  [[ -n $rect ]] || { menu_failed $name 'the menu closed early'; continue; }
   # The menu plus the strip of bar above it, so the widget it belongs to shows.
   mx=${rect%%,*} rest=${rect#*,}; rest=${rest#*,}; mx2=${rest%%,*}; my2=${rest#*,}
   file=screenshots/menus/$name.png
