@@ -36,11 +36,12 @@ func Defaults(batches [][]string) ([][]string, error) {
 				Left:  pointer(0),
 			},
 		},
-		Background: withFrameGeometry(sketchybar.BackgroundOptions{
+		Background: cardFrame(sketchybar.BackgroundOptions{
 			Drawing: "on",
 			Height:  settings.Sketchybar.ItemHeight,
+			// Every framed widget shares the metric cards' surface, so themes restyle them alike.
 			Color: sketchybar.ColorOptions{
-				Color: settings.Sketchybar.ItemBackgroundColor,
+				Color: metricSurface(),
 			},
 			Border: sketchybar.BorderOptions{
 				Color: settings.Sketchybar.ItemBorderColor,

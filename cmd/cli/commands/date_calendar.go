@@ -17,6 +17,11 @@ func NewDateCalendarCmd(ctx context.Context, logger *slog.Logger, viper *viper.V
 		if !di.Config.Cfg.Enabled("date") {
 			return nil
 		}
+		if tryNativeMenu(ctx, di, action, func() error {
+			return di.Config.Items.Date.NativeCalendar(ctx, di.Sketchybar)
+		}) {
+			return nil
+		}
 		return di.Config.Items.Date.Popup(ctx, di.Sketchybar, action, month)
 	})
 }

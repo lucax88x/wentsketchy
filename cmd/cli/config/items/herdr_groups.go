@@ -90,7 +90,7 @@ func layoutHerdrAgents(agents []herdr.Agent, limit int) herdrLayout {
 	return layout
 }
 
-func orderHerdrEntries(batches Batches, entries []herdrBarEntry, position sketchybar.Position) Batches {
+func orderHerdrEntries(batches Batches, entries []herdrBarEntry, position sketchybar.Position, existing []string) Batches {
 	names := make([]string, 0, 2*(len(entries)+1))
 	for _, entry := range entries {
 		names = append(names, entry.name, entry.name+".spacer")
@@ -99,6 +99,10 @@ func orderHerdrEntries(batches Batches, entries []herdrBarEntry, position sketch
 	// SketchyBar lays out right and left_notch items from right to left.
 	if rightToLeft(position) {
 		slices.Reverse(names)
+	}
+	anchor := slices.Index(existing, herdrAnchor)
+	if anchor >= len(names) && slices.Equal(existing[anchor-len(names):anchor], names) {
+		return batches
 	}
 	for _, name := range names {
 		batches = batch(batches, s("--move", name, "before", herdrAnchor))
@@ -111,27 +115,38 @@ func animateHerdrWidth(batches Batches, name string, width int) Batches {
 		"--set", name, "width="+strconv.Itoa(width)))
 }
 
-func renderHerdrEntry(batches Batches, entry herdrBarEntry) Batches {
-	label, labelDrawing, width := "", drawingOff, 28
+func (entry herdrBarEntry) width() int {
+	if entry.name == "" {
+		return 0
+	}
+	if entry.count == 0 {
+		return 28
+	}
+	return 34 + 8*len(strconv.Itoa(entry.count))
+}
+
+func renderHerdrEntry(batches Batches, entry, previous herdrBarEntry) Batches {
+	label, labelDrawing := "", drawingOff
 	if entry.count > 0 {
 		label, labelDrawing = strconv.Itoa(entry.count), "on"
-		width = 34 + 8*len(label)
 	}
 	batches = batch(batches, s("--set", entry.name, "drawing=on", "icon="+herdrBot, "icon.drawing=on",
 		"icon.color="+herdrColor(entry.status), "background.drawing=on",
 		"label="+label, "label.drawing="+labelDrawing,
 		"label.font="+settings.Sketchybar.LabelFont+":Semibold:11.0"))
 	batches = batch(batches, s("--set", entry.name+".spacer", "drawing=on"))
-	return animateHerdrWidth(batches, entry.name, width)
+	if previous.width() != entry.width() {
+		return animateHerdrWidth(batches, entry.name, entry.width())
+	}
+	return batches
 }
 
-func collapseHerdrGroups(batches Batches, entries []herdrBarEntry) Batches {
+func collapseHerdrGroups(batches Batches, wanted map[string]herdrBarEntry, previous *herdrRenderState) Batches {
 	for _, status := range herdrGroupStatuses() {
-		present := slices.ContainsFunc(entries, func(entry herdrBarEntry) bool { return entry.status == status })
-		if present {
+		name := herdrGroupName(status)
+		if wanted[name].name != "" || (previous != nil && previous.entries[name].name == "") {
 			continue
 		}
-		name := herdrGroupName(status)
 		batches = herdrPopup(name).close(batches)
 		batches = batch(batches, s("--set", name, "icon.drawing=off", "label.drawing=off", "label=",
 			"background.drawing=off", "padding_right=0", "--set", name+".spacer", "drawing=off"))

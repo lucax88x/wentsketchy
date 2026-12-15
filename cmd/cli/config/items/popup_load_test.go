@@ -4,6 +4,7 @@ package items
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,10 +34,18 @@ func TestUnitPopupLoadSkeletonAndImmediateClose(t *testing.T) {
 	view := newPopup("loading.close", 3)
 	bar := &processPopupBar{props: make(map[string]map[string]string)}
 	request := popupLoadRequest{action: "toggle", title: "Processes", closeScript: "true # " + t.Name()}
-	started, release, result := make(chan string, 1), make(chan struct{}), make(chan error, 1)
+	// The first lock release follows the loading frame of a collection slower than the grace period.
+	shown, release, result := make(chan struct{}, 1), make(chan struct{}), make(chan error, 1)
+	lock := func(ctx context.Context, action func() error) error {
+		err := withPopupLock(ctx, action)
+		select {
+		case shown <- struct{}{}:
+		default:
+		}
+		return err
+	}
 	go func() {
-		result <- view.load(ctx, bar, withPopupLock, request, func(ctx context.Context) (Batches, error) {
-			started <- bar.props[view.host+".header"]["label"]
+		result <- view.load(ctx, bar, lock, request, func(ctx context.Context) (Batches, error) {
 			select {
 			case <-release:
 				return loadTestPage(view, "late data")
@@ -46,11 +55,11 @@ func TestUnitPopupLoadSkeletonAndImmediateClose(t *testing.T) {
 		})
 	}()
 	select {
-	case message := <-started:
-		require.Equal(t, "Loading…", message)
+	case <-shown:
 	case <-time.After(2 * time.Second):
-		t.Fatal("collection did not start")
+		t.Fatal("loading frame was not shown")
 	}
+	require.Equal(t, "Loading…", bar.props[view.host+".header"]["label"])
 	require.Equal(t, "on", bar.props[view.host]["popup.drawing"])
 	require.Contains(t, bar.props[view.host+".row.0"]["label"], "━")
 	require.Empty(t, bar.props[view.host+".row.0"]["click_script"])
@@ -135,4 +144,31 @@ func TestUnitPopupLoadCancellationAndFailure(t *testing.T) {
 			require.Empty(t, token)
 		})
 	}
+}
+
+type recordingPopupBar struct {
+	*processPopupBar
+	runs []string
+}
+
+func (bar *recordingPopupBar) Run(ctx context.Context, argv []string) error {
+	bar.runs = append(bar.runs, strings.Join(argv, " "))
+	return bar.processPopupBar.Run(ctx, argv)
+}
+
+func TestUnitPopupLoadFastCollectionSkipsSkeleton(t *testing.T) {
+	view := newPopup("loading.fast", 2)
+	bar := &recordingPopupBar{processPopupBar: &processPopupBar{props: make(map[string]map[string]string)}}
+	request := popupLoadRequest{action: "toggle", title: "Example", closeScript: "true # " + t.Name()}
+	require.NoError(t, view.load(t.Context(), bar, withPopupLock, request, func(context.Context) (Batches, error) {
+		return loadTestPage(view, "quick data")
+	}))
+	require.Equal(t, "on", bar.props[view.host]["popup.drawing"])
+	require.Equal(t, "quick data", bar.props[view.host+".row.0"]["label"])
+	for _, run := range bar.runs {
+		require.NotContains(t, run, "Loading…")
+	}
+	token, err := bar.PopupToken(t.Context(), view.host)
+	require.NoError(t, err)
+	require.Empty(t, token)
 }

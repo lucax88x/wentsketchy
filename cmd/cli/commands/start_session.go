@@ -14,9 +14,11 @@ import (
 	"time"
 
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
+	"github.com/lucax88x/wentsketchy/internal/sketchybar/query"
 )
 
 const sessionEndedMessage = "SketchyBar session ended or was replaced; stopping wentsketchy"
+const sessionVerificationTimeoutReason = "session_verification_timeout"
 
 type sessionError struct {
 	reason string
@@ -27,7 +29,7 @@ func (err *sessionError) Error() string {
 	if err.err == nil {
 		return sessionEndedMessage
 	}
-	return fmt.Sprintf("%s: cannot verify session: %v", sessionEndedMessage, err.err)
+	return fmt.Sprintf("cannot verify SketchyBar session: %v", err.err)
 }
 
 func (err *sessionError) Unwrap() error { return err.err }
@@ -45,34 +47,55 @@ func newBarSession(bar sketchybar.API) *barSession {
 func (session *barSession) check(ctx context.Context) error {
 	// First-use popup creation can briefly occupy SketchyBar's native event loop.
 	// A valid response missing our marker still ends the session immediately.
-	return session.checkWithin(ctx, 3*time.Second)
+	_, err := session.inventory(ctx, sessionCheckTimeout)
+	return err
 }
 
-func (session *barSession) checkWithin(ctx context.Context, timeout time.Duration) error {
+const sessionCheckTimeout = 3 * time.Second
+
+func (session *barSession) verifiedInventory() func(context.Context) (query.Bar, error) {
 	if session == nil {
-		return ctx.Err()
+		return nil
 	}
+	return func(ctx context.Context) (query.Bar, error) {
+		return session.inventory(ctx, sessionCheckTimeout)
+	}
+}
+
+func (session *barSession) inventory(ctx context.Context, timeout time.Duration) (query.Bar, error) {
+	if session == nil {
+		return query.Bar{}, ctx.Err()
+	}
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	delay := 25 * time.Millisecond
 	for {
+		if err := parent.Err(); err != nil {
+			return query.Bar{}, err
+		}
 		bar, err := session.bar.QueryBar(ctx)
 		if err == nil {
-			if !slices.Contains(bar.Items, session.marker) {
-				return &sessionError{reason: "session_marker_missing"}
+			// A delayed response must not leak a bare per-attempt deadline into
+			// the event loop, where it would bypass recoverable session errors.
+			if err := ctx.Err(); err != nil {
+				return query.Bar{}, &sessionError{reason: sessionVerificationTimeoutReason, err: err}
 			}
-			return ctx.Err()
+			if !slices.Contains(bar.Items, session.marker) {
+				return query.Bar{}, &sessionError{reason: "session_marker_missing"}
+			}
+			return bar, nil
 		}
 		select {
 		case <-ctx.Done():
-			return &sessionError{reason: "session_verification_timeout", err: errors.Join(ctx.Err(), err)}
+			return query.Bar{}, &sessionError{reason: sessionVerificationTimeoutReason, err: errors.Join(ctx.Err(), err)}
 		case <-time.After(delay):
 		}
 		delay = min(delay*2, 500*time.Millisecond)
 	}
 }
 
-func acquireStartLock() (*os.File, error) {
+func openStartLock() (*os.File, error) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
@@ -81,7 +104,11 @@ func acquireStartLock() (*os.File, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, "start.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	return os.OpenFile(filepath.Join(dir, "start.lock"), os.O_CREATE|os.O_RDWR, 0600)
+}
+
+func acquireStartLock() (*os.File, error) {
+	lock, err := openStartLock()
 	if err != nil {
 		return nil, err
 	}
@@ -115,4 +142,41 @@ func duplicateStartError(lock *os.File) error {
 		return fmt.Errorf("another wentsketchy start is running (PID %d); startup aborted", pid)
 	}
 	return fmt.Errorf("another wentsketchy start is running (lock %s); startup aborted", lock.Name())
+}
+
+// stopStartOwner asks the running start, if any, to shut down and waits until it
+// releases the lock. A reload can then start a replacement without a duplicate race.
+func stopStartOwner(ctx context.Context) error {
+	lock, err := openStartLock()
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	signalled := false
+	for {
+		err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			return syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		}
+		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EAGAIN) {
+			return fmt.Errorf("check subscriber lock %s: %w", lock.Name(), err)
+		}
+		if !signalled {
+			var data [32]byte
+			n, _ := lock.ReadAt(data[:], 0)
+			pid, err := strconv.Atoi(strings.TrimSpace(string(data[:n])))
+			if err != nil || pid <= 0 || pid == os.Getpid() {
+				return fmt.Errorf("running wentsketchy start has no valid owner in %s", lock.Name())
+			}
+			if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+				return fmt.Errorf("stop running wentsketchy start (PID %d): %w", pid, err)
+			}
+			signalled = true
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("running wentsketchy start did not exit: %w", ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
 }

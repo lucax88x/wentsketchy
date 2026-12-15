@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sort"
 	"strconv"
+	"sync"
 )
 
 type TreeBuilder interface {
@@ -26,23 +27,37 @@ func NewTreeBuilder(logger *slog.Logger, api API) TreeBuilder {
 }
 
 func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var fullWindows []*FullWindow
+	var workers sync.WaitGroup
+	workers.Go(func() {
+		var err error
+		fullWindows, err = t.api.FullWindows(ctx)
+		if err != nil {
+			cancel(err)
+		}
+	})
 	fullWorkspaces, err := t.api.FullWorkspaces(ctx)
-
 	if err != nil {
+		cancel(err)
+	}
+	workers.Wait()
+	if err := context.Cause(ctx); err != nil {
 		return nil, err
 	}
 
-	fullWindows, err := t.api.FullWindows(ctx)
+	return buildTree(fullWorkspaces, fullWindows)
+}
 
-	if err != nil {
-		return nil, err
-	}
-
+func buildTree(fullWorkspaces []*FullWorkspace, fullWindows []*FullWindow) (*Tree, error) {
 	indexedMonitors := make(IndexedMonitors, 0)
 	indexedWorkspaces := make(IndexedWorkspaces, 0)
 	indexedWindows := make(IndexedWindows, 0)
 
+	workspaceMonitors := make(map[WorkspaceID]MonitorID, len(fullWorkspaces))
 	for _, fullWorkspace := range fullWorkspaces {
+		workspaceMonitors[fullWorkspace.ID] = fullWorkspace.MonitorID
 		if fullWorkspace.DisplayID <= 0 {
 			return nil, fmt.Errorf("workspace %q has invalid display ID %d", fullWorkspace.ID, fullWorkspace.DisplayID)
 		}
@@ -79,7 +94,7 @@ func (t realTreeBuilder) Build(ctx context.Context) (*Tree, error) {
 		}
 
 		workspace, foundWorkspace := indexedWorkspaces[fullWindow.WorkspaceID]
-		if !foundWorkspace {
+		if !foundWorkspace || workspaceMonitors[fullWindow.WorkspaceID] != fullWindow.MonitorID {
 			return nil, fmt.Errorf("workspace %q changed during window query", fullWindow.WorkspaceID)
 		}
 

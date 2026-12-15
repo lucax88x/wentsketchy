@@ -23,9 +23,14 @@ type AerospaceItem struct {
 	aerospace  aerospace.Aerospace
 	sketchybar sketchybar.API
 
-	helpEnabled bool
-	position    sketchybar.Position
-	windowIDs   map[aerospace.WindowID]aerospace.WorkspaceID
+	layout                   *aerospace.Tree
+	layoutFocus              string
+	repair                   bool
+	focusWindow              int
+	focusKnown, focusApplied bool
+	helpEnabled              bool
+	position                 sketchybar.Position
+	windowIDs                map[aerospace.WindowID]aerospace.WorkspaceID
 }
 
 func NewAerospaceItem(
@@ -76,7 +81,7 @@ func (item *AerospaceItem) Update(
 	if !isAerospace(args.Name) {
 		return batches, nil
 	}
-	if item.aerospace.GetTree() == nil {
+	if item.repair || item.aerospace.GetTree() == nil {
 		return item.CheckTree(ctx, batches)
 	}
 
@@ -90,6 +95,7 @@ func (item *AerospaceItem) Update(
 		}
 
 		batches = item.handleWorkspaceChange(ctx, batches, data.Prev, data.Focused)
+		item.layoutFocus = data.Focused
 	}
 
 	if args.Event == events.SpaceWindowsChange || args.Event == events.DisplayChange {
@@ -102,6 +108,7 @@ func (item *AerospaceItem) Update(
 
 	if args.Event == events.FrontAppSwitched {
 		batches = item.handleFrontAppSwitched(ctx, batches, args.Info)
+		item.focusApplied = false
 	}
 
 	return batches, err
@@ -115,6 +122,9 @@ func (item *AerospaceItem) CheckTree(
 	if err := item.aerospace.RefreshTree(ctx); err != nil {
 		return batches, err
 	}
+	if item.repair {
+		return item.rebuildTree(ctx, batches)
+	}
 	if initial {
 		return item.applyTree(ctx, batches, item.position), nil
 	}
@@ -122,6 +132,23 @@ func (item *AerospaceItem) CheckTree(
 
 	focusedWorkspaceID := item.aerospace.GetFocusedWorkspaceID(ctx)
 
+	if !sameWorkspaceLayout(item.layout, tree) {
+		// A restart can introduce or remove workspaces, including empty ones.
+		if item.layout != nil && !sameWorkspaceIDs(item.layout, tree) {
+			item.repair = true
+			return item.rebuildTree(ctx, batches)
+		}
+		batches = item.reconcileTree(ctx, batches, tree, focusedWorkspaceID)
+		item.layout = tree
+	}
+	if item.layoutFocus != focusedWorkspaceID {
+		batches = item.handleWorkspaceChange(ctx, batches, item.layoutFocus, focusedWorkspaceID)
+		item.layoutFocus = focusedWorkspaceID
+	}
+	return item.restoreWindowFocus(batches), nil
+}
+
+func (item *AerospaceItem) reconcileTree(ctx context.Context, batches Batches, tree *aerospace.Tree, focusedWorkspaceID string) Batches {
 	changedWorkspaces := make(map[aerospace.WorkspaceID]bool)
 	for _, monitor := range tree.Monitors {
 		for _, workspace := range monitor.Workspaces {
@@ -144,20 +171,12 @@ func (item *AerospaceItem) CheckTree(
 							slog.String("window.app", window.App),
 							slog.String("workspace.id", workspace.Workspace),
 						)
-
-						batches = batch(batches, s(
-							"--move",
-							getSketchybarWindowID(windowID),
-							"after",
-							getSketchybarWorkspaceID(workspace.Workspace),
-						))
 					}
 					windowItem := item.windowDisplayOptions(isFocusedWorkspace, monitor.DisplayID)
 					batches = batch(batches, m(s("--set", getSketchybarWindowID(windowID)), windowItem.ToArgs()))
 				} else {
 					changedWorkspaces[workspace.Workspace] = true
-					var sketchybarWindowID string
-					batches, sketchybarWindowID = item.addWindowToSketchybar(
+					batches, _ = item.addWindowToSketchybar(
 						batches,
 						item.position,
 						isFocusedWorkspace,
@@ -173,15 +192,7 @@ func (item *AerospaceItem) CheckTree(
 						slog.Int("window.id", window.ID),
 						slog.String("window.app", window.App),
 						slog.String("workspace.id", workspace.Workspace),
-						slog.String("sketchybar", sketchybarWindowID),
 					)
-
-					batches = batch(batches, s(
-						"--move",
-						sketchybarWindowID,
-						"after",
-						getSketchybarWorkspaceID(workspace.Workspace),
-					))
 				}
 			}
 		}
@@ -189,7 +200,7 @@ func (item *AerospaceItem) CheckTree(
 
 	batches = item.removeMissingWindows(batches, tree, changedWorkspaces)
 	batches = item.reconcileWorkspaceLayout(batches, tree)
-	return item.reconcileWorkspaceBrackets(batches, tree, focusedWorkspaceID, changedWorkspaces), nil
+	return item.reconcileWorkspaceBrackets(batches, tree, focusedWorkspaceID, changedWorkspaces)
 }
 
 func (item AerospaceItem) removeMissingWindows(
@@ -378,6 +389,9 @@ func (item *AerospaceItem) addWindowToSketchybar(
 		windowApp,
 	)
 
+	if item.focusKnown {
+		windowItem.Icon.Color.Color = windowColor(windowID, item.focusWindow)
+	}
 	sketchybarWindowID := getSketchybarWindowID(windowID)
 
 	item.windowIDs[windowID] = workspaceID
@@ -526,7 +540,8 @@ func (item AerospaceItem) handleWorkspaceChange(
 
 func (item AerospaceItem) workspaceBracketOptions(isFocusedWorkspace bool, windowCount int) sketchybar.BracketOptions {
 	drawing := drawingOff
-	if isFocusedWorkspace && windowCount > 0 {
+	// Lined styles mark the focused workspace by its underline alone.
+	if isFocusedWorkspace && windowCount > 0 && !settings.Sketchybar.Style.Lined() {
 		drawing = "on"
 	}
 	return sketchybar.BracketOptions{
@@ -602,6 +617,7 @@ func (item *AerospaceItem) applyTree(
 		return batches
 	}
 	focusedSpaceID := item.aerospace.GetFocusedWorkspaceID(ctx)
+	item.layout, item.layoutFocus = tree, focusedSpaceID
 
 	aerospaceSpacerItem := sketchybar.ItemOptions{
 		Width: pointer(0), // Ordering anchor; each workspace already owns its trailing gap.
@@ -622,6 +638,12 @@ func (item *AerospaceItem) applyTree(
 		sketchybarSpacerID,
 	), aerospaceSpacerItem.ToArgs()))
 
+	return item.applyWorkspaces(ctx, batches, tree, focusedSpaceID, position)
+}
+
+func (item *AerospaceItem) applyWorkspaces(
+	ctx context.Context, batches Batches, tree *aerospace.Tree, focusedSpaceID string, position sketchybar.Position,
+) Batches {
 	for _, monitor := range tree.Monitors {
 		item.logger.DebugContext(ctx, "monitor", slog.Int("monitor", monitor.Monitor))
 

@@ -14,6 +14,8 @@ import (
 const aerospaceHelpName = "aerospace.help"
 const helpPageSize = popupPageSize
 
+const helpTitle = "AeroSpace bindings"
+
 // SetHelpEnabled configures the help control before widget initialization.
 func (item *AerospaceItem) SetHelpEnabled(enabled bool) {
 	item.helpEnabled = enabled
@@ -47,7 +49,7 @@ func (item AerospaceItem) Help(ctx context.Context, action string, page int) err
 		return err
 	}
 	return newPopup(aerospaceHelpName, helpPageSize).load(ctx, item.sketchybar, withPopupLock, popupLoadRequest{
-		action: action, title: "AeroSpace bindings", closeScript: closeScript,
+		action: action, title: helpTitle, closeScript: closeScript,
 	}, func(ctx context.Context) (Batches, error) { return item.helpBatches(ctx, page) })
 }
 
@@ -77,7 +79,7 @@ func helpPage(bindings []aerospace.Binding, page int, queryErr error) (Batches, 
 		message = "Could not load bindings — close and reopen to retry"
 	}
 	return newPopup(aerospaceHelpName, helpPageSize).page(popupPage{
-		title: "AeroSpace bindings", message: message, entries: rows, index: page,
+		title: helpTitle, message: message, entries: rows, index: page,
 		header: popupEntry{key: "Shortcut", value: "Mode / command"},
 		action: func(action string, page int) (string, error) {
 			if action == popupPageAction {

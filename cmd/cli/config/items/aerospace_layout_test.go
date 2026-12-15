@@ -2,7 +2,9 @@ package items_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/internal/aerospace"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
+	"github.com/lucax88x/wentsketchy/internal/sketchybar/query"
 	"github.com/lucax88x/wentsketchy/internal/testutils"
 	"github.com/stretchr/testify/require"
 )
@@ -164,14 +167,78 @@ func TestUnitAerospaceDisplayPlacement(t *testing.T) {
 			})
 			require.NoError(t, err)
 			require.Equal(t, 1, data.refreshes, "display changes must query current assignments")
-			requireDisplayLayout(t, batches, data.tree)
+			if len(displays) == 1 {
+				require.Empty(t, batches)
+			} else {
+				requireDisplayLayout(t, batches, data.tree)
+			}
 			// Disconnect all external displays, then reconnect with the original numbering.
 			for _, next := range []*aerospace.Tree{displayTree([]int{1}), displayTree(displays)} {
 				data.next = next
 				batches, err = item.CheckTree(t.Context(), nil)
 				require.NoError(t, err)
-				requireDisplayLayout(t, batches, data.tree)
+				if len(displays) == 1 {
+					require.Empty(t, batches)
+				} else {
+					requireDisplayLayout(t, batches, data.tree)
+				}
 			}
 		})
 	}
+}
+
+type focusTestBar struct {
+	sketchybar.API
+	writes    [][]string
+	inventory []string
+	err       error
+}
+
+func (bar *focusTestBar) Run(_ context.Context, args []string) error {
+	bar.writes = append(bar.writes, args)
+	return bar.err
+}
+func (bar *focusTestBar) QueryBar(context.Context) (query.Bar, error) {
+	return query.Bar{Items: bar.inventory}, nil
+}
+
+func TestUnitFocusDeltaAndRecovery(t *testing.T) {
+	var ids []int
+	for id := 1; id <= 40; id++ {
+		ids = append(ids, id)
+	}
+	data := &groupAerospace{tree: groupTree(ids, nil), focused: "1"}
+	bar := &focusTestBar{}
+	item := items.NewAerospaceItem(testutils.CreateTestLogger(), data, bar)
+	_, err := item.Init(t.Context(), sketchybar.PositionLeft, nil)
+	require.NoError(t, err)
+	require.NoError(t, item.FocusWindow(t.Context(), 1))
+	require.Len(t, bar.writes, 1)
+	require.Len(t, bar.writes[0], 3*40, "initial window colors are unknown")
+	require.NoError(t, item.FocusWindow(t.Context(), 1))
+	require.Len(t, bar.writes, 1)
+	require.NoError(t, item.FocusWindow(t.Context(), 2))
+	require.Len(t, bar.writes[1], 6)
+	require.Equal(t, "aerospace.window.1", bar.writes[1][1])
+	require.Equal(t, "aerospace.window.2", bar.writes[1][4])
+	bar.err = errors.New("partial write")
+	require.ErrorIs(t, item.FocusWindow(t.Context(), 3), bar.err)
+	bar.err = nil
+	require.NoError(t, item.FocusWindow(t.Context(), 3))
+	require.Len(t, bar.writes[3], 3*40)
+	data.tree = groupTree(slices.Clone(ids), nil)
+	batches, err := item.CheckTree(t.Context(), nil)
+	require.NoError(t, err)
+	require.Empty(t, batches)
+
+	// The failed batch left only part of the old layout on the bar.
+	bar.inventory = []string{"aerospace.spacer", "aerospace.workspace.1", "aerospace.window.70", "aerospace.help"}
+	item.InvalidateWrite()
+	data.tree = groupTree([]int{3}, nil)
+	batches, err = item.CheckTree(t.Context(), nil)
+	require.NoError(t, err)
+	require.Contains(t, batches, []string{"--remove", "aerospace.window.70"})
+	require.NotContains(t, batches, []string{"--remove", "aerospace.help"})
+	require.NotContains(t, batches, []string{"--add", "item", "aerospace.spacer", sketchybar.PositionLeft})
+	require.Contains(t, batches, []string{"--add", "item", "aerospace.window.3", sketchybar.PositionLeft})
 }

@@ -2,9 +2,12 @@ package aerospace_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/lucax88x/wentsketchy/internal/aerospace"
 	"github.com/lucax88x/wentsketchy/internal/command"
@@ -84,4 +87,50 @@ func TestUnitWorkspaceDisplayTree(t *testing.T) {
 	api.workspaces[2].DisplayID = 1
 	require.NoError(t, data.RefreshTree(t.Context()))
 	require.Equal(t, 1, data.GetTree().Monitors[0].DisplayID)
+}
+
+type timedTreeAPI struct {
+	aerospace.API
+	failWindows bool
+	monitor     int
+}
+
+func (*timedTreeAPI) FullWorkspaces(ctx context.Context) ([]*aerospace.FullWorkspace, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(20 * time.Millisecond):
+		return []*aerospace.FullWorkspace{{ID: "one", MonitorID: 1, DisplayID: 1}}, nil
+	}
+}
+func (api *timedTreeAPI) FullWindows(ctx context.Context) ([]*aerospace.FullWindow, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(10 * time.Millisecond):
+		if api.failWindows {
+			return nil, errors.New("window query failed")
+		}
+		return []*aerospace.FullWindow{{ID: 1, WorkspaceID: "one", MonitorID: api.monitor}}, nil
+	}
+}
+
+func TestUnitTreeQueriesOverlapAndCancel(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		api := &timedTreeAPI{monitor: 1}
+		logger := testutils.CreateTestLogger()
+		data := aerospace.New(logger, api, aerospace.NewTreeBuilder(logger, api))
+		start := time.Now()
+		require.NoError(t, data.RefreshTree(t.Context()))
+		require.Equal(t, 20*time.Millisecond, time.Since(start))
+		tree := data.GetTree()
+		api.failWindows = true
+		start = time.Now()
+		require.ErrorContains(t, data.RefreshTree(t.Context()), "window query failed")
+		require.Equal(t, 10*time.Millisecond, time.Since(start), "the sibling query must stop on error")
+		require.Same(t, tree, data.GetTree())
+		api.failWindows, api.monitor = false, 2
+		require.ErrorContains(t, data.RefreshTree(t.Context()), "changed during window query")
+		require.Same(t, tree, data.GetTree())
+	})
 }

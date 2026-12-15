@@ -14,6 +14,9 @@ today, it supports:
 - cpu (rewrite of the helper from FelixKratz) in go
 - battery (one battery)
 - wifi (connection status, native network chooser, and connection details)
+- bluetooth (connected device and native Bluetooth menu)
+- audio (output volume and native Sound menu)
+- controls (Wi-Fi, Bluetooth and audio in one card)
 - date (weekday, date, and time with a month calendar popup)
 - herdr (desktop app / Herdr Core agents, including connected machines)
 
@@ -72,10 +75,16 @@ With Wi-Fi, Date, CPU, AeroSpace, or Herdr enabled, only one `wentsketchy start`
 A duplicate exits before initializing the bar and reports the existing process's
 PID (or the lock path for older versions). The running process checks its hidden
 session marker before subscriber updates and once per second while idle. If
-SketchyBar stops, reloads, or is replaced, it exits with a session-ended error,
-cancels and reaps its subscribers, and releases the lock. Failed session queries
-are retried for up to three seconds without sending updates, allowing native
-redraws when popup contents are first created. Initial verification
+SketchyBar returns a valid inventory missing that marker, it exits with a
+session-ended error, cancels and reaps its subscribers, and releases the lock.
+Each session check retries failed queries for up to three seconds. A runtime
+verification timeout pauses widget and popup updates and keeps the existing
+subscribers alive. The start loop retries verification for thirty seconds. If
+that window expires, it waits one minute before trying for another thirty
+seconds. Successful verification resumes updates and reconciles AeroSpace and
+Herdr. The logs record the pause, retry, and recovery. A valid response with a
+missing marker stops the old listener immediately. If the second window
+expires, start shuts down and releases its lock. Initial verification
 allows thirty seconds for native widget creation, drawing, and the entrance
 animation before starting subscribers. If a restart races with the old process's
 shutdown and reports a duplicate, retry after the old process exits.
@@ -92,6 +101,9 @@ Keep adjacent widgets in the same position list to let them flow together.
 All widgets use a single 6-point gap between their visible frames, including
 AeroSpace workspace groups and Herdr agent pills. Text and icon padding stays
 inside each frame; hidden groups leave no extra gaps.
+
+When the active display changes, the clock, CPU, fans and temperature, Wi-Fi,
+and battery widgets each take a fresh reading for the new screen.
 
 The `date` widget shows the weekday, date, and 24-hour local time in one frame,
 using compact 10-point text and a 12-point calendar icon, for example `Thu 10 Dec · 11:16`:
@@ -130,13 +142,13 @@ right:
   - date
 ```
 
-The card shows the network name above its connection status, sizing its text
-column to the wider visible line. IP addresses appear only in the details popup.
+The card shows the Wi-Fi icon beside the network name when connected, sizing its
+single text line to the visible name. IP addresses appear only in the details popup.
 It discovers the Wi-Fi interface instead of assuming `en0`, refreshes every 30 seconds, and updates
-on Wi-Fi changes and wake. macOS may redact the network name; the card then shows
-`Wi-Fi` above `Connected`. Association is independent of obtaining an IP address and does not
-indicate internet reachability. Disabled Wi-Fi shows `Wi-Fi Off`, an unassociated
-interface shows `Disconnected`, and collection failures show `N/A` until recovery.
+on Wi-Fi changes and wake. macOS may redact the network name; the card then shows the connected
+icon alone. Association is independent of obtaining an IP address and does not
+indicate internet reachability. When Wi-Fi is off, disconnected, or cannot be read,
+the card shows a muted disconnected icon alone until recovery.
 
 Left-click opens the native macOS Wi-Fi chooser, where macOS handles network
 selection and passwords. Enable the native Wi-Fi item in the macOS menu bar and
@@ -170,6 +182,73 @@ never show permission prompts. If permission is denied or
 the helper is absent, connection status still works. Reopen the app or review
 System Settings → Privacy & Security → Location Services to manage authorization.
 
+## Bluetooth
+
+Add `bluetooth` to any position list in `config.yaml` and reload SketchyBar.
+The card shows only the Bluetooth icon when nothing is connected, a muted
+crossed-out icon when Bluetooth is off or cannot be read, and the icon plus the
+device name on one line when a device is connected. Audio devices such as
+headphones take precedence over keyboards and pointers and show a headphones icon.
+
+Readings come from `system_profiler SPBluetoothDataType`, which needs no extra
+tools or permissions. The card refreshes every 10 seconds and on wake.
+
+Clicking opens the native macOS Bluetooth menu, where macOS handles connecting
+and pairing. As with Wi-Fi, show Bluetooth in the macOS menu bar (System Settings →
+Control Center) and grant Accessibility and System Events Automation permissions
+to the launcher if macOS requests them. `wentsketchy bluetooth-menu` opens the
+same menu when the widget is enabled.
+
+## Audio
+
+Add `audio` to any position list in `config.yaml` and reload SketchyBar.
+The card shows a speaker icon that follows the volume level, with the volume
+percentage beside it. A muted output shows only the muted speaker icon. Outputs without a
+software volume, such as HDMI or some USB interfaces, show the speaker icon alone. A dimmed,
+crossed-out speaker means the volume could not be read.
+
+Readings come from AppleScript's `get volume settings` through `osascript`, which needs no
+extra tools or permissions. The card updates on SketchyBar's `volume_change` event, on wake,
+and every 30 seconds.
+
+Clicking opens the native macOS Sound menu, where macOS handles the volume slider and the
+output device. Show Sound in the macOS menu bar (System Settings → Control Center) and grant
+Accessibility and System Events Automation permissions to the launcher if macOS requests
+them. `wentsketchy audio-menu` opens the same menu when the widget is enabled.
+
+## Controls
+
+`controls` puts the `wifi`, `bluetooth` and `audio` widgets in one shared card, in that
+order. Each keeps its own icon, label, refresh, click menu and, for Wi-Fi, the
+right-click details popup; only the frame is shared. List `controls` instead of the three
+widgets, since a widget cannot appear both on its own and inside `controls`:
+
+```yaml
+right:
+  - controls
+```
+
+## VPN
+
+`vpn` shows one app icon per installed VPN client, GlobalProtect and FortiClient, in a single
+card. A green dot marks a connected tunnel; a dimmed dot marks a disconnected one. A client
+that is not installed is hidden. The widget refreshes every five seconds and on wake.
+
+To show only some clients, list them under `vpn.providers`, in the order they should appear.
+Leaving the list out shows both. Clients left out are neither shown nor probed:
+
+```yaml
+vpn:
+  providers: [globalprotect] # globalprotect, forti
+```
+
+GlobalProtect is connected while it publishes its `gpd.pan` service in the system
+configuration store. FortiClient's state comes from its VPN service in `scutil --nc list`.
+Neither check needs extra permissions.
+
+Clicking an icon presses that client's menu bar icon. Where macOS hides third-party menu bar
+icons from Accessibility, it opens the client instead, which shows its own status window.
+
 ## Battery, CPU, and sensors
 
 Battery charge comes from `pmset -g batt`, matching macOS's reported percentage.
@@ -199,10 +278,17 @@ Building it requires Apple Command Line Tools (`xcode-select --install`) and cgo
 `top` snapshot instead. A process can use more than 100% CPU across multiple cores;
 the aggregate percentage and graphs are normalized across all cores.
 
-Sensors require `/Applications/Stats.app/Contents/Resources/smc`. The temperature
+Sensors use the `smc` helper bundled with Stats. The widget checks
+`~/Applications/Stats.app` first and falls back to `/Applications/Stats.app`.
+The temperature
 line shows the highest valid sensor reading followed by the average of `[TC…]`
 sensors. Fan RPM is the highest speed across all fans; stopped fans show `Fans Off`
 and an explicit zero-fan report shows `No Fans`.
+
+Clicking the sensors card presses TG Pro's menu bar icon, which opens its popup. Grant
+Accessibility and System Events Automation permissions to the launcher if macOS requests
+them. Where macOS hides the icon from Accessibility, the click opens TG Pro instead.
+`wentsketchy sensors-menu` does the same when the widget is enabled.
 
 Collection has a three-second deadline. Unavailable readings show `N/A`, and valid
 readings restore the labels automatically. Fan and temperature readings, and CPU
@@ -239,6 +325,26 @@ To compile native tests locally without executing any test functions:
 go test -tags nativeintegration -run '^$' ./...
 ```
 
+## Native menu bar aliases
+
+An alias mirrors a native macOS menu bar item: SketchyBar draws a live copy of it and
+forwards clicks, so the app's own menu opens. SketchyBar needs Screen Recording permission.
+Where macOS draws third-party icons through MenuBarAgent, an app's menu bar window may be a
+hidden popover or login panel rather than its icon; check the window's size before using it.
+
+Add aliases under `aliases`, naming the item as `owner,name` or just `owner`. List the
+candidates with `sketchybar --query default_menu_items` and drop the trailing `(N)` counter:
+
+```yaml
+aliases:
+  maccy: "Maccy"
+right:
+  - maccy
+```
+
+An alias cannot reuse a built-in widget name. The native item stays in the macOS menu bar,
+so the app must keep its menu bar icon enabled.
+
 ## Bar window level
 
 Set `bar.topmost` in `~/.config/sketchybar/config.yaml` and reload SketchyBar:
@@ -254,6 +360,88 @@ The enum supports SketchyBar's three window levels: `"off"` (the default),
 Use these canonical modes rather than SketchyBar's boolean aliases or runtime
 `toggle` operation so reloading always applies the same level.
 See [SketchyBar's bar properties](https://felixkratz.github.io/SketchyBar/config/bar).
+
+## Talking to SketchyBar
+
+Wentsketchy sends commands straight to SketchyBar's Mach port, the same channel
+its `sketchybar` CLI uses, without starting a process for each message. It waits
+for SketchyBar's reply instead of the CLI's 100 ms, so queries don't come back
+empty while the bar is busy, for example right after the Mac wakes.
+
+To go back to running the CLI, set the variable in the environment SketchyBar
+starts from, for example at the top of `sketchybarrc`:
+
+```sh
+export WENTSKETCHY_SKETCHYBAR_TRANSPORT=cli   # or mach, the default
+```
+
+Builds without cgo and native test fixtures always use the CLI.
+
+## Themes
+
+Themes are presets for the bar's colors, widget frames and geometry. Click the
+Apple icon (`main_icon`) to open the theme menu. The current theme is marked with ●;
+click another row to switch. You can also switch from a terminal:
+
+```sh
+wentsketchy theme             # list themes, * marks the active one
+wentsketchy theme tokyo-night # switch
+```
+
+| Theme | Style |
+| --- | --- |
+| `default` | Translucent light glass (the original look) |
+| `catppuccin-mocha` | Catppuccin Mocha, solid and soft |
+| `catppuccin-latte` | Catppuccin Latte, light |
+| `tokyo-night` | Tokyo Night, floating |
+| `nord` | Nord, arctic and calm |
+| `gruvbox` | Gruvbox dark, warm and square |
+| `dracula` | Dracula, vivid |
+| `rose-pine` | Rosé Pine, floating |
+| `glass` | Dark glass, blurred and borderless, floating |
+
+Floating themes inset the bar 8 points from the screen edges, lower it by 4 points
+and round its corners. The bar's bottom edge then sits at 39 points (35 + 4)
+instead of 35, so raise AeroSpace's `outer.top` gap to keep windows clear of it,
+for example `outer.top = [{ monitor."Built-in" = 4 }, 43]`.
+
+Switching saves the choice in `.wentsketchy-theme` beside `config.yaml`, stops the
+running `wentsketchy start`, waits for it to release its lock, and reloads
+SketchyBar so every widget is recreated in the new style. A saved choice takes
+precedence over the `theme` key in `config.yaml`, which sets the theme used until
+one is picked from the menu:
+
+```yaml
+theme: nord
+```
+
+### Styles
+
+A style sets how widgets are framed, separately from the theme's colors, so any
+style works with any theme. Pick one from the Style section of the same Apple menu,
+or run `wentsketchy style` to list styles and `wentsketchy style <name>` to switch:
+
+| Style | Look |
+| --- | --- |
+| `outlined` | Rounded cards with outlines (the original look) |
+| `borderless` | Rounded filled cards, no outlines |
+| `underline` | No cards; a thin line under each widget, an accent line under the focused workspace |
+| `blocks` | Square tiles; CPU, sensors, Wi-Fi, Bluetooth and date icons sit on colored blocks |
+| `merged` | A transparent bar with one rounded strip per position; the focused workspace is underlined |
+
+In `merged`, the theme's bar color fills the strips. Each strip covers the items a
+position creates at startup, so items added later between them stay inside it.
+Popups keep their rounded, outlined frame in every style. The choice is saved in
+`.wentsketchy-style`. `style:` in `config.yaml` sets the style used until one is picked:
+
+```yaml
+style: merged
+```
+
+The `colors` and `border` settings below tune the theme and style named in
+`config.yaml` (or `default` and `outlined` when omitted). A different combination
+picked from the menu is shown as designed, without them; picking the configured
+pair again restores them.
 
 ## Colors
 
@@ -361,6 +549,46 @@ owns one `hc events --json` subscriber, coalesces changes for 100 ms, and checks
 the list every minute as a recovery measure. Core's CLI may start Core if it is
 stopped. Missing or unreachable Core shows a red bot and retries with backoff;
 an empty connected Core shows a muted bot. Shutdown cancels and reaps the subscriber.
+
+## Native menus (experimental)
+
+Popups drawn by SketchyBar create and order one native window per row each time
+they open. Native macOS menus open instantly instead, with keyboard navigation,
+type-to-select, and dismissal on a click outside or Esc. They follow the system
+appearance rather than the bar theme. Supported so far:
+
+- the theme menu (Apple icon);
+- the calendar, shown as the system month view with its own month arrows;
+- CPU processes: the 40 busiest, refreshed every 2 seconds while the menu is open;
+- AeroSpace help: every binding in one scrollable menu, grouped by mode;
+- Herdr: agent details, and the overflow and status-group lists, whose rows open
+  submenus with each agent's details.
+
+Wi-Fi details still use a SketchyBar popup. Build and install the helper with
+Apple Command Line Tools:
+
+```sh
+bun run menu:install
+```
+
+Then enable it in `config.yaml` and restart wentsketchy:
+
+```yaml
+popups:
+  native: true
+```
+
+To update the helper, run `bun run menu:install` again: it stops the running
+helper, and `wentsketchy start` relaunches the new build within a few seconds.
+
+`wentsketchy start` runs the helper for its session, restarts it if it exits, and
+stops it on shutdown; the helper also exits when its parent does. Clicks still run
+in fresh processes: each sends the rows and row commands to the helper over a
+socket private to the user and the SketchyBar instance. The helper runs a row's
+command with `/bin/sh -c`, as SketchyBar runs click scripts. A live menu names a
+refresh command, such as `wentsketchy cpu-processes items`, which prints the rows
+as JSON; the helper reruns it while the menu is open. Without the helper,
+or if it does not answer, the SketchyBar popup opens instead.
 
 ## Reusing popup presentation
 

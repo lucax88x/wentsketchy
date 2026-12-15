@@ -10,7 +10,13 @@ func Bar(batches Batches, topmost sketchybar.Topmost) (Batches, error) {
 		Position: "top",
 		Height:   settings.Sketchybar.BarHeight,
 		Margin:   settings.Sketchybar.BarMargin,
-		YOffset:  pointer(-40),
+		Border: sketchybar.BorderOptions{
+			Width: settings.Sketchybar.BarBorderWidth,
+			Color: settings.Sketchybar.BarBorderColor,
+		},
+		CornerRadius: settings.Sketchybar.BarCornerRadius,
+		BlurRadius:   settings.Sketchybar.BarBlurRadius,
+		YOffset:      pointer(-40),
 		Padding: sketchybar.PaddingOptions{
 			Right: pointer(8),
 			Left:  pointer(8),
@@ -31,7 +37,7 @@ func Bar(batches Batches, topmost sketchybar.Topmost) (Batches, error) {
 
 func ShowBar(batches Batches) (Batches, error) {
 	bar := sketchybar.BarOptions{
-		YOffset: pointer(0),
+		YOffset: settings.Sketchybar.BarYOffset,
 	}
 
 	batches = batch(batches, m(s(

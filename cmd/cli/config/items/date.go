@@ -49,15 +49,19 @@ func (item DateItem) Init(_ context.Context, position sketchybar.Position, batch
 		},
 		UpdateFreq: pointer(30), Updates: "on", Script: update, ClickScript: click,
 	}
+	if settings.Sketchybar.Style.IconBlocks {
+		options.Icon.Padding.Right = settings.Sketchybar.IconPadding
+	}
+	options.Icon = iconBlock(options.Icon, dateItemName, *settings.Sketchybar.ItemHeight)
 	batches = batch(batches, s("--add", "item", dateItemName, position))
 	batches = batch(batches, m(s("--set", dateItemName), options.ToArgs()))
-	batches = batch(batches, s("--subscribe", dateItemName, events.SystemWoke))
+	batches = batch(batches, s("--subscribe", dateItemName, events.SystemWoke, events.DisplayChange))
 	return datePopup().init(batches), nil
 }
 
 func (item DateItem) Update(_ context.Context, batches Batches, _ sketchybar.Position, input *args.In) (Batches, error) {
-	if input.Name == dateItemName && periodicEvent(input.Event) {
-		batches = batch(batches, s("--set", dateItemName, "label="+item.clock.Now().Format(dateTimeFormat)))
+	if input.Name == dateItemName && refreshEvent(input.Event) {
+		batches = setLabel(batches, input.Event, dateItemName, item.clock.Now().Format(dateTimeFormat))
 	}
 	return batches, nil
 }

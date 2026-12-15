@@ -89,7 +89,7 @@ func TestUnitSessionCheckRetriesWithoutWriting(t *testing.T) {
 	}
 	started := time.Now()
 	err := session.check(t.Context())
-	require.ErrorContains(t, err, sessionEndedMessage)
+	require.ErrorContains(t, err, "cannot verify SketchyBar session")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Less(t, time.Since(started), 4*time.Second)
 }
@@ -226,7 +226,7 @@ exec /bin/sleep 60
 		data, _ := os.ReadFile(pidFile)
 		pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
 		return pid > 0
-	}, time.Second, time.Millisecond)
+	}, 5*time.Second, 10*time.Millisecond)
 	// Let both initial subscriber events finish, then lose the session while idle.
 	require.Eventually(t, func() bool { return checks.Load() >= 3 }, time.Second, time.Millisecond)
 	lost.Store(true)
@@ -243,4 +243,17 @@ exec /bin/sleep 60
 	require.NoError(t, err)
 	require.Equal(t, filepath.Base(lock.Name()), filepath.Base(replacement.Name()))
 	require.NoError(t, replacement.Close())
+}
+
+func TestUnitStopStartOwner(t *testing.T) {
+	isolatedStartCache(t)
+	// No running start: nothing to stop, and the lock stays available.
+	require.NoError(t, stopStartOwner(t.Context()))
+	lock, err := acquireStartLock()
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = lock.Close() })
+	// The owner here is this test process, which must never be signalled.
+	require.ErrorContains(t, stopStartOwner(t.Context()), "no valid owner")
+	require.NoError(t, lock.Close())
+	require.NoError(t, stopStartOwner(t.Context()))
 }

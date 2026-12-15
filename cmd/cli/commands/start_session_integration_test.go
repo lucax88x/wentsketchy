@@ -78,9 +78,14 @@ func startSessionTestProcess(t *testing.T, command string, argv []string, env []
 
 func (process *sessionTestProcess) wait(t *testing.T) {
 	t.Helper()
+	process.waitWithin(t, 5*time.Second)
+}
+
+func (process *sessionTestProcess) waitWithin(t *testing.T, timeout time.Duration) {
+	t.Helper()
 	select {
 	case <-process.done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(timeout):
 		t.Fatal("process failed to exit")
 	}
 }
@@ -216,7 +221,11 @@ func TestIntegrationStartSessionLifecycle(t *testing.T) {
 			case "SIGTERM":
 				require.NoError(t, process.cmd.Process.Signal(syscall.SIGTERM))
 			}
-			process.wait(t)
+			if scenario == "stop" {
+				process.waitWithin(t, 2*sessionRecoveryTimeout+sessionRecoveryPause+10*time.Second)
+			} else {
+				process.wait(t)
+			}
 			if scenario == "SIGTERM" {
 				require.NoError(t, process.err)
 			} else {

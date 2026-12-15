@@ -13,6 +13,8 @@
     "lint": "golangci-lint run",
     "lint:fix": "golangci-lint run --fix",
     "ls:lint": "ls-lint",
+    "menu:build": "sh scripts/build-menu-helper.sh",
+    "menu:install": "sh scripts/build-menu-helper.sh --install",
     "precommit": "lint-staged",
     "prepare": "husky",
     "prepush": "bun run format && bun run lint && bun run ls:lint && bun run build && bun run test:unit && bun run test:integration",

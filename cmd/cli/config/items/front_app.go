@@ -19,6 +19,9 @@ func NewFrontAppItem() FrontAppItem {
 }
 
 const frontAppItemName = "front_app"
+const frontAppFontSize = "12.0"
+const frontAppMaxChars = 18
+const frontAppIconScale = "0.65"
 
 func (i FrontAppItem) Init(
 	_ context.Context,
@@ -46,7 +49,13 @@ func (i FrontAppItem) Init(
 				},
 			},
 		},
+		// Long names scroll inside a fixed window instead of widening the notch area.
+		ScrollTexts: "on",
 		Label: sketchybar.ItemLabelOptions{
+			Font: sketchybar.FontOptions{
+				Font: settings.Sketchybar.LabelFont, Kind: fontStyleSemibold, Size: frontAppFontSize,
+			},
+			MaxChars: pointer(frontAppMaxChars),
 			Padding: sketchybar.PaddingOptions{
 				Left:  pointer(0),
 				Right: settings.Sketchybar.IconPadding,
@@ -83,7 +92,7 @@ func (i FrontAppItem) Update(
 				Background: sketchybar.BackgroundOptions{
 					Image: sketchybar.ImageOptions{
 						Value: fmt.Sprintf("app.%s", args.Info),
-						Scale: "0.8",
+						Scale: frontAppIconScale,
 					},
 				},
 			},

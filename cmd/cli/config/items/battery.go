@@ -9,7 +9,6 @@ import (
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/colors"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings/icons"
 	"github.com/lucax88x/wentsketchy/internal/command"
 	"github.com/lucax88x/wentsketchy/internal/logging"
@@ -54,7 +53,7 @@ func (i BatteryItem) Init(
 	// Only the percentage owns layout width; including the overlay would inflate the frame.
 	batches = batch(batches, s("--add", "bracket", "battery.bracket", batteryItemName))
 	batches = batch(batches, m(s("--set", "battery.bracket"), (sketchybar.BracketOptions{Background: metricFrame()}).ToArgs()))
-	return batch(batches, s("--subscribe", batteryItemName, events.SystemWoke, events.PowerSourceChanged)), nil
+	return batch(batches, s("--subscribe", batteryItemName, events.SystemWoke, events.PowerSourceChanged, events.DisplayChange)), nil
 }
 
 func batteryRow(glyph bool) sketchybar.ItemOptions {
@@ -66,7 +65,7 @@ func batteryRow(glyph bool) sketchybar.ItemOptions {
 		Label: sketchybar.ItemLabelOptions{
 			// Fixed label widths include padding: 28 points of content plus two 6-point insets.
 			Drawing: "on", Value: unavailable, Width: pointer(40), Align: "center", YOffset: pointer(5),
-			Font:    sketchybar.FontOptions{Font: settings.Sketchybar.LabelFont, Kind: "Semibold", Size: "10.0"},
+			Font:    sketchybar.FontOptions{Font: settings.Sketchybar.LabelFont, Kind: fontStyleSemibold, Size: "10.0"},
 			Color:   sketchybar.ColorOptions{Color: settings.Sketchybar.LabelColor},
 			Padding: sketchybar.PaddingOptions{Left: pointer(6), Right: pointer(6)},
 		},
@@ -86,7 +85,7 @@ func (i BatteryItem) Update(
 	_ sketchybar.Position,
 	input *args.In,
 ) (Batches, error) {
-	if input.Name != batteryItemName || (!periodicEvent(input.Event) && input.Event != events.PowerSourceChanged) {
+	if input.Name != batteryItemName || (!refreshEvent(input.Event) && input.Event != events.PowerSourceChanged) {
 		return batches, nil
 	}
 	collectCtx, cancel := context.WithTimeout(ctx, collectionTimeout)
@@ -107,8 +106,8 @@ func (i BatteryItem) Update(
 		icon, color = getBatteryStatus(float64(percentage))
 		label = fmt.Sprintf("%d%%", percentage)
 	}
-	batches = batch(batches, s("--set", batteryItemName, "label="+label))
-	return batch(batches, s("--set", batteryDetailName, "label="+icon, "label.color="+color)), nil
+	batches = setLabel(batches, input.Event, batteryItemName, label)
+	return setLabel(batches, input.Event, batteryDetailName, icon, "label.color="+color), nil
 }
 
 // pmset exposes the user-visible charge without relying on undocumented raw capacity keys.
@@ -137,15 +136,15 @@ func parseBatteryPercentage(out string) (int, error) {
 func getBatteryStatus(percentage float64) (string, string) {
 	switch {
 	case percentage >= 80 && percentage <= 100:
-		return icons.Battery100, colors.Battery1
+		return icons.Battery100, settings.Sketchybar.Palette.Battery[0]
 	case percentage >= 70 && percentage < 80:
-		return icons.Battery75, colors.Battery2
+		return icons.Battery75, settings.Sketchybar.Palette.Battery[1]
 	case percentage >= 40 && percentage < 70:
-		return icons.Battery50, colors.Battery3
+		return icons.Battery50, settings.Sketchybar.Palette.Battery[2]
 	case percentage >= 10 && percentage < 40:
-		return icons.Battery25, colors.Battery4
+		return icons.Battery25, settings.Sketchybar.Palette.Battery[3]
 	case percentage >= 0 && percentage < 10:
-		return icons.Battery0, colors.Battery5
+		return icons.Battery0, settings.Sketchybar.Palette.Battery[4]
 	default:
 		return "", "" // Handle invalid percentages
 	}

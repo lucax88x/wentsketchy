@@ -124,7 +124,7 @@ func TestUnitCPUProcessPopupPaginationAndRecovery(t *testing.T) {
 	require.Equal(t, "on", bar.props[cpuItemPercentName+".refresh"]["drawing"])
 	require.NoError(t, item.Processes(t.Context(), bar, "page", 999))
 	require.Equal(t, "Process 30", bar.props[cpuItemPercentName+".row.0"]["label"])
-	require.Equal(t, "off", bar.props[cpuItemPercentName+".row.2"]["drawing"])
+	require.Equal(t, "on", bar.props[cpuItemPercentName+".row.2"]["drawing"], "blank rows keep the page height")
 	require.Empty(t, bar.props[cpuItemPercentName+".row.2"]["label"])
 	require.Empty(t, bar.props[cpuItemPercentName+".row.2"]["click_script"])
 	require.Equal(t, "off", bar.props[cpuItemPercentName+".next"]["drawing"])
@@ -192,15 +192,15 @@ func TestUnitCPUProcessPopupClickTargets(t *testing.T) {
 	require.NotContains(t, Flatten(batches...), "cpu.percent.row.14")
 }
 
-func TestUnitCPUProcessSkeletonPrecedesDiscovery(t *testing.T) {
-	bar := &processPopupBar{props: make(map[string]map[string]string)}
+func TestUnitCPUProcessFastDiscoverySkipsSkeleton(t *testing.T) {
+	bar := &recordingPopupBar{processPopupBar: &processPopupBar{props: make(map[string]map[string]string)}}
 	item := NewCPUItem(testutils.CreateTestLogger(), widgetRunnerFunc(func(context.Context, string, ...string) (string, error) {
-		require.Equal(t, "on", bar.props[cpuItemPercentName]["popup.drawing"])
-		require.Equal(t, "Loading…", bar.props[cpuItemPercentName+".header"]["label"])
-		require.Contains(t, bar.props[cpuItemPercentName+".row.0"]["label"], "━")
 		return "123 1 1 Ready", nil
 	}))
 	require.NoError(t, item.Processes(t.Context(), bar, "toggle", 0))
+	for _, run := range bar.runs {
+		require.NotContains(t, run, "Loading…")
+	}
 	require.Equal(t, "Ready", bar.props[cpuItemPercentName+".row.0"]["label"])
 	require.Equal(t, "SF Mono:Regular:11.0", bar.props[cpuItemPercentName+".row.0"]["icon.font"])
 	require.Equal(t, "off", bar.props[cpuItemPercentName+".row.1"]["drawing"])

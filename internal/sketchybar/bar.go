@@ -21,6 +21,8 @@ type BarOptions struct {
 	Sticky        string
 	YOffset       *int
 	Margin        *int
+	CornerRadius  *int
+	BlurRadius    *int
 	Topmost       Topmost
 }
 
@@ -51,6 +53,12 @@ func (opts BarOptions) ToArgs() []string {
 	}
 	if opts.Margin != nil {
 		args = with(args, "margin=%d", *opts.Margin)
+	}
+	if opts.CornerRadius != nil {
+		args = with(args, "corner_radius=%d", *opts.CornerRadius)
+	}
+	if opts.BlurRadius != nil {
+		args = with(args, "blur_radius=%d", *opts.BlurRadius)
 	}
 	if opts.Topmost != "" {
 		args = with(args, "topmost=%s", opts.Topmost)

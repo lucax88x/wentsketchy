@@ -30,6 +30,9 @@ type WentsketchyItems struct {
 	Aerospace *AerospaceItem
 	Battery   BatteryItem
 	WiFi      WiFiItem
+	Bluetooth BluetoothItem
+	Audio     AudioItem
+	VPN       VPNItem
 	CPU       CPUItem
 	Sensors   SensorsItem
 	Herdr     *HerdrItem

@@ -54,7 +54,7 @@ func TestUnitBatteryEventsAndRecovery(t *testing.T) {
 		}
 		return batteryFixture, nil
 	}))
-	for _, event := range []string{events.Routine, events.Forced, events.PowerSourceChanged, events.SystemWoke} {
+	for _, event := range []string{events.Routine, events.Forced, events.PowerSourceChanged, events.SystemWoke, events.DisplayChange} {
 		batches, err := item.Update(t.Context(), nil, "", &args.In{Name: batteryItemName, Event: event})
 		require.NoError(t, err)
 		require.Contains(t, widgetSettings(t, batches, batteryItemName), "label=100%")
@@ -66,7 +66,7 @@ func TestUnitBatteryEventsAndRecovery(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, batches)
 	}
-	require.Equal(t, 4, calls)
+	require.Equal(t, 5, calls)
 	failed = true
 	batches, err := item.Update(t.Context(), nil, "", &args.In{Name: batteryItemName, Event: events.Routine})
 	require.NoError(t, err)
@@ -116,7 +116,9 @@ func TestUnitBatteryStackedLayout(t *testing.T) {
 			require.Contains(t, batches, []string{"--add", "bracket", "battery.bracket", batteryItemName})
 			require.Contains(t, widgetSettings(t, batches, "battery.bracket"), "background.height=28")
 			require.Contains(t, widgetSettings(t, batches, "battery.spacer"), "width=6")
-			require.Contains(t, batches, []string{"--subscribe", batteryItemName, events.SystemWoke, events.PowerSourceChanged})
+			require.Contains(t, batches, []string{
+				"--subscribe", batteryItemName, events.SystemWoke, events.PowerSourceChanged, events.DisplayChange,
+			})
 			require.NotContains(t, Flatten(batches...), "label=BATTERY")
 		})
 	}

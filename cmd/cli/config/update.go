@@ -45,9 +45,15 @@ func (cfg *Config) Update(
 		return fmt.Errorf("update: right notch %w", err)
 	}
 
+	if len(batches) == 0 {
+		return nil
+	}
 	err = cfg.sketchybar.Run(ctx, items.Flatten(batches...))
 
 	if err != nil {
+		if args.Name == items.AerospaceName && cfg.Items.Aerospace != nil {
+			cfg.Items.Aerospace.InvalidateWrite()
+		}
 		return fmt.Errorf("update: apply to sketchybar %w", err)
 	}
 

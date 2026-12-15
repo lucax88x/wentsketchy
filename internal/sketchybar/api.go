@@ -21,19 +21,25 @@ type API interface {
 }
 
 type realAPI struct {
-	logger  *slog.Logger
-	command *command.Command
+	logger    *slog.Logger
+	transport Transport
 }
 
+// NewAPI talks to SketchyBar through its CLI.
 func NewAPI(logger *slog.Logger, command *command.Command) API {
-	return realAPI{
-		logger,
-		command,
-	}
+	return NewAPIWithTransport(logger, NewCLITransport(command))
+}
+
+// NewAPIWithTransport talks to SketchyBar through the given transport.
+func NewAPIWithTransport(logger *slog.Logger, transport Transport) API {
+	return realAPI{logger, transport}
 }
 
 func (api realAPI) Run(ctx context.Context, arg []string) error {
-	_, err := api.run(ctx, arg...)
+	if len(arg) == 0 {
+		return nil
+	}
+	_, err := api.transport.Apply(ctx, flattenAndFix(arg))
 
 	return err
 }
@@ -41,7 +47,7 @@ func (api realAPI) Run(ctx context.Context, arg []string) error {
 func (api realAPI) QueryBar(ctx context.Context) (query.Bar, error) {
 	var bar query.Bar
 
-	out, err := api.run(ctx, "--query", "bar")
+	out, err := api.query(ctx, "--query", "bar")
 
 	if err != nil {
 		return bar, fmt.Errorf("sketchybar: cannot deserialize query bar. %w", err)
@@ -50,24 +56,15 @@ func (api realAPI) QueryBar(ctx context.Context) (query.Bar, error) {
 	err = json.Unmarshal([]byte(out), &bar)
 
 	if err != nil {
-		return bar, fmt.Errorf("sketchybar: cannot deserialize query bar. %w", err)
+		api.logger.DebugContext(ctx, "cannot decode sketchybar --query bar response", "response_bytes", len(out), "error", err)
+		return bar, fmt.Errorf("sketchybar: cannot decode query bar response (%d bytes): %w", len(out), err)
 	}
 
 	return bar, nil
 }
 
-func (api realAPI) run(ctx context.Context, arg ...string) (string, error) {
-	if len(arg) == 0 {
-		return "", nil
-	}
-
-	out, err := api.command.Run(ctx, "sketchybar", flattenAndFix(arg)...)
-
-	if err != nil {
-		return "", fmt.Errorf("sketchybar: error while running. %w", err)
-	}
-
-	return out, nil
+func (api realAPI) query(ctx context.Context, arg ...string) (string, error) {
+	return api.transport.Query(ctx, flattenAndFix(arg))
 }
 
 func flattenAndFix(slices ...[]string) []string {
@@ -83,7 +80,7 @@ func flattenAndFix(slices ...[]string) []string {
 
 // PopupVisible reads the visibility owned by SketchyBar, rather than caching it in callbacks.
 func (api realAPI) PopupVisible(ctx context.Context, name string) (bool, error) {
-	out, err := api.run(ctx, "--query", name)
+	out, err := api.query(ctx, "--query", name)
 	if err != nil {
 		return false, err
 	}
@@ -100,7 +97,7 @@ func (api realAPI) PopupVisible(ctx context.Context, name string) (bool, error) 
 
 // PopupToken reads a pending load's generation from the non-polling body item.
 func (api realAPI) PopupToken(ctx context.Context, name string) (string, error) {
-	out, err := api.run(ctx, "--query", name+".body")
+	out, err := api.query(ctx, "--query", name+".body")
 	if err != nil {
 		return "", err
 	}
@@ -117,7 +114,7 @@ func (api realAPI) PopupToken(ctx context.Context, name string) (string, error) 
 
 // ItemBounds returns real native windows, excluding inactive display placeholders.
 func (api realAPI) ItemBounds(ctx context.Context, name string) ([]popupwatch.Rect, error) {
-	out, err := api.run(ctx, "--query", name)
+	out, err := api.query(ctx, "--query", name)
 	if err != nil {
 		return nil, err
 	}

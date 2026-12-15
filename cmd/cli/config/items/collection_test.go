@@ -42,6 +42,7 @@ func TestUnitCollectionCancellation(t *testing.T) {
 	}{
 		{batteryItemName, NewBatteryItem(logger, runner)},
 		{wifiItemName, fakeWiFiMeasurement(NewWiFiItem(logger, runner))},
+		{bluetoothItemName, fakeBluetoothMeasurement(NewBluetoothItem(logger, runner))},
 		{cpuItemPercentName, NewCPUItem(logger, runner)},
 		{sensorsItemFansName, NewSensorsItem(logger, runner)},
 	} {
@@ -75,6 +76,9 @@ func TestUnitCollectorInitialization(t *testing.T) {
 		{wifiItemName, fakeWiFiMeasurement(NewWiFiItem(logger, runner)), []string{
 			"wifi.spacer", wifiDetailName, wifiItemName, "wifi.bracket",
 		}, "update_freq=30"},
+		{bluetoothItemName, fakeBluetoothMeasurement(NewBluetoothItem(logger, runner)), []string{
+			"bluetooth.spacer", bluetoothDetailName, bluetoothItemName, "bluetooth.bracket",
+		}, "update_freq=10"},
 		{cpuItemPercentName, NewCPUItem(logger, runner), []string{
 			cpuItemSpacerName, cpuItemUserName, cpuItemSysName, cpuItemTopName, cpuItemPercentName, cpuBracketName,
 		}, "update_freq=4"},
@@ -93,16 +97,21 @@ func TestUnitCollectorInitialization(t *testing.T) {
 				}
 			}
 			require.Equal(t, tc.order, order)
-			var wakeSubscription bool
-			for _, row := range batches {
-				if len(row) > 2 && row[0] == "--subscribe" && row[1] == tc.name {
-					wakeSubscription = wakeSubscription || slices.Contains(row[2:], "system_woke")
-				}
-			}
-			require.True(t, wakeSubscription)
+			require.Equal(t, []string{tc.name}, subscribers(batches, "system_woke"))
+			require.Equal(t, []string{tc.name}, subscribers(batches, "display_change"))
 			reloaded, err := tc.item.Init(t.Context(), "right", nil)
 			require.NoError(t, err)
 			require.Equal(t, batches, reloaded)
 		})
 	}
+}
+
+func subscribers(batches Batches, event string) []string {
+	var names []string
+	for _, row := range batches {
+		if row[0] == "--subscribe" && slices.Contains(row[2:], event) {
+			names = append(names, row[1])
+		}
+	}
+	return names
 }

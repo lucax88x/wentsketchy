@@ -47,7 +47,7 @@ func wifiDetailsPage(reading wifiReading, hostname string, queryErr error) (Batc
 		ssid = "Hidden by macOS"
 	}
 	entries := []popupEntry{
-		{key: "Status", value: reading.state},
+		{key: statusLabel, value: reading.state},
 		{key: "Network", value: ssid},
 		{key: "Interface", value: reading.device},
 		{key: "IP", value: reading.address},

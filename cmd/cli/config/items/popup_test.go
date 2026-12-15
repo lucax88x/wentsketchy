@@ -64,7 +64,9 @@ func TestUnitReusablePopupPage(t *testing.T) {
 	require.NoError(t, bar.Run(t.Context(), Flatten(batches...)))
 	require.Equal(t, "last", bar.props["example.row.0"]["label"])
 	require.Empty(t, bar.props["example.row.0"]["click_script"])
-	require.Equal(t, "off", bar.props["example.row.1"]["drawing"])
+	require.Equal(t, "on", bar.props["example.row.1"]["drawing"], "blank rows keep the page height")
+	require.Empty(t, bar.props["example.row.1"]["label"])
+	require.Empty(t, bar.props["example.row.1"]["click_script"])
 	require.Equal(t, "on", bar.props["example.dismiss"]["updates"])
 	require.Contains(t, bar.props["example.dismiss"]["script"], "close 0")
 	page.message = "Unavailable"

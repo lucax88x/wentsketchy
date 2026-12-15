@@ -44,7 +44,7 @@ func (i CPUItem) Init(
 	batches, err := initMetricCard(position, batches, metricCard{
 		name:    "cpu",
 		primary: cpuItemPercentName, secondary: cpuItemTopName, icon: icons.CPU, caption: "TOP PROCESS",
-		textWidth: 104, frequency: 4, callback: cpuItemPercentName, history: true,
+		textWidth: 72, frequency: 4, callback: cpuItemPercentName, history: true,
 	})
 	if err != nil {
 		return batches, err
@@ -65,7 +65,7 @@ func (i CPUItem) Update(
 	_ sketchybar.Position,
 	input *args.In,
 ) (Batches, error) {
-	if input.Name != cpuItemPercentName || !periodicEvent(input.Event) {
+	if input.Name != cpuItemPercentName || !refreshEvent(input.Event) {
 		return batches, nil
 	}
 	collectCtx, cancel := context.WithTimeout(ctx, collectionTimeout)
@@ -90,7 +90,7 @@ func (i CPUItem) Update(
 	if processErr != nil {
 		i.logger.WarnContext(ctx, "cpu: process reading unavailable", "program", "ps", "operation", "top_process", "error", processErr)
 	} else {
-		topLabel = fmt.Sprintf("%s · %.0f%%", truncateString(top.name, 12), top.cpu)
+		topLabel = fmt.Sprintf("%s · %.0f%%", truncateString(top.name, 8), top.cpu)
 	}
 	if sampled.err == nil && !sampled.load.Valid() {
 		sampled.err = fmt.Errorf("cpu: invalid aggregate sample: user=%g system=%g idle=%g; expected percentages totaling 100",
@@ -103,8 +103,8 @@ func (i CPUItem) Update(
 		batches = batch(batches, s("--push", cpuItemSysName, fmt.Sprintf("%.2f", sampled.load.System/100)))
 		batches = batch(batches, s("--push", cpuItemUserName, fmt.Sprintf("%.2f", sampled.load.User/100)))
 	}
-	batches = setLabel(batches, cpuItemPercentName, loadLabel)
-	return setLabel(batches, cpuItemTopName, topLabel), nil
+	batches = setLabel(batches, input.Event, cpuItemPercentName, loadLabel)
+	return setLabel(batches, input.Event, cpuItemTopName, topLabel), nil
 }
 
 type process struct {
@@ -180,7 +180,7 @@ func scanProcesses(out string, memory bool, accept func(process)) error {
 func truncateString(value string, maxLen int) string {
 	runes := []rune(value)
 	if len(runes) > maxLen {
-		return string(runes[:maxLen]) + "..."
+		return string(runes[:maxLen]) + "…"
 	}
 	return value
 }

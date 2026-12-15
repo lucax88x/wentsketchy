@@ -3,10 +3,16 @@
 bar:
   topmost: "off"
 
-# Shared widget and popup frames (defaults shown). Zero removes borders or rounding.
-border:
-  width: 1
-  radius: 9
+# Starting theme: default, catppuccin-mocha, catppuccin-latte, tokyo-night, nord,
+# gruvbox, dracula, rose-pine or glass. Pick another from the Apple icon's menu.
+theme: catppuccin-mocha
+# Frame style: outlined, borderless, underline, blocks or merged.
+style: outlined
+
+# Optional frame overrides, applied on top of the theme. Zero removes borders or rounding.
+# border:
+#   width: 1
+#   radius: 9
 
 left:
   - main_icon
@@ -21,12 +27,21 @@ herdr:
   command: hc
   max_visible: 6
 
+# VPN clients the vpn widget shows, in order (all supported clients by default).
+# vpn:
+#   providers: [globalprotect, forti]
+
+# Show popups as native macOS menus (experimental; all but Wi-Fi details).
+# Needs the helper: bun run menu:install
+# popups:
+#   native: true
+
 # Show the AeroSpace shortcut popup icon (enabled by default).
 aerospace:
   help: true
 
-# Dark bar with subtle unfocused workspace fills and light icons.
-colors:
-  background: "0xff1e1e2e"
-  unfocused_workspace_background: "0xff313244"
-  muted_foreground: "0xffb8c0e0"
+# Optional color overrides, applied on top of the theme.
+# colors:
+#   background: "0xff1e1e2e"
+#   unfocused_workspace_background: "0xff313244"
+#   muted_foreground: "0xffb8c0e0"

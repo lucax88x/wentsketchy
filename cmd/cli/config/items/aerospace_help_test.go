@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/internal/aerospace"
@@ -118,7 +119,8 @@ func TestUnitAerospaceHelp(t *testing.T) {
 	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.next"), "drawing=on")
 	require.NoError(t, item.Help(t.Context(), "page", 99))
 	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.row.0"), "icon=alt-30")
-	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.row.2"), "drawing=off")
+	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.row.2"), "drawing=on")
+	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.row.2"), "label=")
 	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.next"), "drawing=off")
 	api.bindings = api.bindings[:1]
 	require.NoError(t, item.Help(t.Context(), "page", 2))
@@ -179,16 +181,25 @@ func TestUnitAerospaceHelpDisabled(t *testing.T) {
 	require.Empty(t, bar.batches)
 }
 
-func TestUnitAerospaceHelpLoadingPrecedesBindings(t *testing.T) {
-	bar := &helpBar{}
-	api := &helpAerospace{bindings: []aerospace.Binding{{Shortcut: "alt-a", Mode: "main", Command: "focus left"}}}
-	api.before = func() {
-		require.True(t, bar.visible)
-		require.NotEmpty(t, bar.token)
-		require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.header"), "label=Loading…")
+func TestUnitAerospaceHelpLoadingOnlyForSlowBindings(t *testing.T) {
+	for _, slow := range []bool{false, true} {
+		t.Run(map[bool]string{false: "fast", true: "slow"}[slow], func(t *testing.T) {
+			bar := &helpBar{}
+			api := &helpAerospace{bindings: []aerospace.Binding{{Shortcut: "alt-a", Mode: "main", Command: "focus left"}}}
+			if slow {
+				// Longer than the grace period; the collector must not touch the bar meanwhile.
+				api.before = func() { time.Sleep(300 * time.Millisecond) }
+			}
+			item := items.NewAerospaceItem(testutils.CreateTestLogger(), api, bar)
+			require.NoError(t, item.Help(t.Context(), "toggle", 0))
+			if slow {
+				require.Contains(t, bar.batches, "label=Loading…")
+			} else {
+				require.NotContains(t, bar.batches, "label=Loading…")
+			}
+			require.True(t, bar.visible)
+			require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.row.0"), "icon=alt-a")
+			require.Empty(t, bar.token)
+		})
 	}
-	item := items.NewAerospaceItem(testutils.CreateTestLogger(), api, bar)
-	require.NoError(t, item.Help(t.Context(), "toggle", 0))
-	require.Contains(t, helpArgs(t, bar.batches, "aerospace.help.row.0"), "icon=alt-a")
-	require.Empty(t, bar.token)
 }

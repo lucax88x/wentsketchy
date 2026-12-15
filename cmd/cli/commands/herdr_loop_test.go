@@ -150,8 +150,9 @@ exec /bin/sleep 60
 				require.Eventually(t, func() bool { return core.watches.Load() == 1 }, time.Second, time.Millisecond)
 			}
 			if slices.Contains(names, "aerospace") {
+				// Wait for the fake shell process to start before measuring shutdown.
 				require.Eventually(t, func() bool { data, _ := os.ReadFile(pidsFile); return len(strings.Fields(string(data))) == 1 },
-					time.Second, time.Millisecond)
+					5*time.Second, 10*time.Millisecond)
 			}
 			cancel()
 			select {

@@ -73,7 +73,7 @@ func TestUnitDateWidgetRollover(t *testing.T) {
 	require.Contains(t, widgetSettings(t, batches, dateItemName),
 		"icon.font="+settings.Sketchybar.IconFont+":"+settings.Sketchybar.IconFontKind+":12.0")
 	require.Contains(t, Flatten(batches...), "update_freq=30")
-	require.Contains(t, Flatten(batches...), events.SystemWoke)
+	require.Contains(t, batches, []string{"--subscribe", dateItemName, events.SystemWoke, events.DisplayChange})
 	require.Contains(t, properties, "'date-calendar' 'toggle'")
 	require.NotContains(t, Flatten(batches...), "date.row.0", "calendar rows are created on first open")
 	clock.now = clock.now.Add(time.Minute)
@@ -81,6 +81,13 @@ func TestUnitDateWidgetRollover(t *testing.T) {
 		batches, err = item.Update(t.Context(), nil, "right", &args.In{Name: dateItemName, Event: event})
 		require.NoError(t, err)
 		require.Equal(t, Batches{{"--set", "date", "label=Fri 1 Jan · 00:00"}}, batches)
+	}
+	for _, display := range []string{"2", "1"} {
+		clock.now = clock.now.Add(time.Second)
+		batches, err = NewDateItem(clock).Update(t.Context(), nil, "right",
+			&args.In{Name: dateItemName, Event: events.DisplayChange, Info: display})
+		require.NoError(t, err)
+		require.Equal(t, Batches{{"--set", "date", "label=", "label=Fri 1 Jan · 00:00"}}, batches)
 	}
 	for _, input := range []*args.In{{Name: "calendar", Event: events.Routine}, {Name: "date", Event: "mouse.exited.global"}} {
 		batches, err = item.Update(t.Context(), nil, "right", input)
@@ -115,7 +122,7 @@ func TestUnitDatePopupFreshCallbacks(t *testing.T) {
 	callback("page", (2021-1)*12+2)
 	require.Len(t, bar.props, count, "new callback processes reuse existing rows")
 	for _, row := range []string{"date.row.5", "date.row.6"} {
-		require.Equal(t, "off", bar.props[row]["drawing"])
+		require.Equal(t, "on", bar.props[row]["drawing"], "every month keeps six week rows")
 		require.Empty(t, bar.props[row]["label"])
 	}
 	callback("page", math.MinInt)
@@ -135,4 +142,22 @@ func TestUnitDatePopupFreshCallbacks(t *testing.T) {
 	delete(bar.props, "date")
 	callback("toggle", 0)
 	require.NotContains(t, bar.props, "date", "a stale callback must not recreate a removed host")
+}
+
+func TestUnitDatePopupGridLayout(t *testing.T) {
+	// March starts on Sunday, so its first date follows six empty cells.
+	clock := &dateClock{now: time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)}
+	bar := &processPopupBar{props: map[string]map[string]string{"date": {}}}
+	require.NoError(t, NewDateItem(clock).Popup(t.Context(), bar, "toggle", 0))
+	for _, row := range []struct{ name, label, font string }{
+		{"date.row.0", " Mon  Tue  Wed  Thu  Fri  Sat  Sun ", "Menlo:Bold:12.0"},
+		{"date.row.1", strings.Repeat(" ", 30) + "[ 1] ", "Menlo:Bold:12.0"},
+		{"date.row.2", "  2    3    4    5    6    7    8  ", "Menlo:Regular:12.0"},
+	} {
+		props := bar.props[row.name]
+		require.Equal(t, row.label, props["label"], row.name)
+		require.Equal(t, row.font, props["label.font"], row.name)
+		require.Equal(t, "left", props["label.align"], row.name)
+		require.Equal(t, "0", props["label.max_chars"], row.name)
+	}
 }

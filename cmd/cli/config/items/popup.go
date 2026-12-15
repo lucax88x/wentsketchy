@@ -19,6 +19,9 @@ const popupPreviousControl = "previous"
 const popupNextControl = "next"
 const popupRefreshControl = "refresh"
 
+// statusLabel heads status rows in detail popups.
+const statusLabel = "Status"
+
 // popupView owns presentation only. Widgets supply rows and trusted callback scripts.
 type popupView struct {
 	host                 string
@@ -72,7 +75,7 @@ func (view popupView) initBody(batches Batches) Batches {
 	return batch(batches, s("--add", "item", view.host+".body", "popup."+view.host,
 		"--set", view.host+".body", "drawing=off", "width=1", "padding_left=0", "padding_right=0",
 		"icon.drawing=off", "label.drawing=off", "background.drawing=on", "background.color=0x00000000",
-		"background.border_width=0", "background.height=24", "updates=off", "script=", "click_script=",
+		"background.border_width=0", "background.height=24", "background.y_offset=0", "updates=off", "script=", "click_script=",
 		"popup.drawing=off", "popup.horizontal=off", "popup.align=left", "popup.height=24",
 		"popup.background.drawing=on", "popup.background.color=0x00000000",
 		"popup.background.border_width=0", "popup.background.corner_radius=0"))
@@ -228,7 +231,7 @@ func (view popupView) rowArgs(name string, entry popupEntry) []string {
 	// Native color changes enable the background, so restore drawing last.
 	return s("--set", view.host+"."+name, "drawing=on", "padding_left=0", "padding_right=0", "y_offset=0",
 		"background.drawing=off", "background.color="+metricTint(settings.Sketchybar.LabelColor, "08"),
-		"background.border_width=0", "background.height=22", "background.corner_radius=4",
+		"background.border_width=0", "background.height=22", "background.y_offset=0", "background.corner_radius=4",
 		"icon.drawing="+iconDrawing, "icon="+cleanPopupText(entry.key), "label="+cleanPopupText(entry.value),
 		"icon.width="+strconv.Itoa(view.keyWidth), "icon.align=left", "icon.font="+keyFont,
 		"icon.padding_left=14", "icon.padding_right=0", "icon.y_offset=0", "icon.color="+keyColor,
@@ -266,9 +269,14 @@ func (view popupView) page(page popupPage) (Batches, error) {
 	for offset := range view.rows {
 		name := "row." + strconv.Itoa(offset)
 		at := index*view.rows + offset
-		if page.message == "" && at < len(page.entries) {
+		switch {
+		case page.message == "" && at < len(page.entries):
 			batches = view.row(batches, name, page.entries[at])
-		} else {
+		case page.message == "" && pages > 1:
+			// Blank rows keep every page the same height, so the paging
+			// controls stay under the pointer that clicked them.
+			batches = view.row(batches, name, popupEntry{})
+		default:
 			batches = view.hide(batches, name)
 		}
 	}

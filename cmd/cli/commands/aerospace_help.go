@@ -17,6 +17,11 @@ func NewAerospaceHelpCmd(ctx context.Context, logger *slog.Logger, viper *viper.
 		if !di.Config.Cfg.Enabled("aerospace") {
 			return nil
 		}
+		if tryNativeMenu(ctx, di, action, func() error {
+			return di.Config.Items.Aerospace.NativeHelp(ctx)
+		}) {
+			return nil
+		}
 		return di.Config.Items.Aerospace.Help(ctx, action, page)
 	})
 }

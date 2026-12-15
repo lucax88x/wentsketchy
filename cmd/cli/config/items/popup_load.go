@@ -1,6 +1,7 @@
 package items
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -24,8 +25,18 @@ type popupLoadRequest struct {
 	inventory                              func(context.Context) (query.Bar, error)
 }
 
-// load keeps only UI transitions under the callback lock. Collection runs after
-// the loading frame is visible, so a separate callback can close or supersede it.
+// popupLoadGrace is how long a click waits for data before showing the loading
+// frame. Fast collections then render once, without a flash of placeholders.
+const popupLoadGrace = 100 * time.Millisecond
+
+type popupLoadResult struct {
+	batches Batches
+	err     error
+}
+
+// load waits under the callback lock only for the short grace period. A slower
+// collection continues after the loading frame is visible, so a separate
+// callback can close or supersede it.
 func (view popupView) load(
 	ctx context.Context, bar sketchybar.API, lock popupLocker, request popupLoadRequest,
 	collect func(context.Context) (Batches, error),
@@ -35,6 +46,7 @@ func (view popupView) load(
 	if request.inventory != nil {
 		inventory = request.inventory
 	}
+	var results chan popupLoadResult
 	err := lock(ctx, func() error {
 		state, err := inventory(ctx)
 		if err != nil || request.requireHost && !slices.Contains(state.Items, view.host) {
@@ -43,6 +55,19 @@ func (view popupView) load(
 		closed, err := view.closeRequest(ctx, bar, request.action)
 		if err != nil || closed {
 			return err
+		}
+		results = make(chan popupLoadResult, 1)
+		go func() {
+			batches, err := collect(ctx)
+			results <- popupLoadResult{batches, err}
+		}()
+		grace := time.NewTimer(popupLoadGrace)
+		defer grace.Stop()
+		select {
+		case result := <-results:
+			results = nil
+			return view.commitLoad(ctx, bar, state, request, result)
+		case <-grace.C:
 		}
 		batches := view.loading(request)
 		batches = append(view.contents(state.Items), batches...)
@@ -62,8 +87,32 @@ func (view popupView) load(
 	if err != nil || !started {
 		return err
 	}
-	batches, collectErr := collect(ctx)
-	return view.finishLoad(ctx, bar, lock, token, batches, collectErr)
+	var result popupLoadResult
+	select {
+	case result = <-results:
+	case <-ctx.Done():
+		// A collector that ignores cancellation must not keep the callback alive.
+		result.err = ctx.Err()
+	}
+	return view.finishLoad(ctx, bar, lock, token, result.batches, result.err)
+}
+
+// commitLoad renders data that arrived within the grace period. Clearing the
+// generation makes any older pending load discard its late result.
+func (view popupView) commitLoad(
+	ctx context.Context, bar sketchybar.API, state query.Bar, request popupLoadRequest, result popupLoadResult,
+) error {
+	if ctx.Err() != nil || result.err != nil {
+		closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		return errors.Join(cmp.Or(ctx.Err(), result.err), bar.Run(closeCtx, Flatten(view.close(nil)...)))
+	}
+	batches := batch(result.batches, s("--set", view.host+".body", "script="))
+	batches = append(view.contents(state.Items), view.layout(batches, state.Position)...)
+	if request.prepare != nil {
+		batches = request.prepare(batches, state.Items)
+	}
+	return view.present(ctx, bar, batches)
 }
 
 func (view popupView) closeRequest(ctx context.Context, bar sketchybar.API, action string) (bool, error) {

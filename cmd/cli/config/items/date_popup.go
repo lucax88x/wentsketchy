@@ -42,7 +42,8 @@ func dateMonthBatches(now time.Time, index int) (Batches, error) {
 		if row < len(weeks) {
 			batches = dateGridRow(batches, name, weeks[row], strings.Contains(weeks[row], "["))
 		} else {
-			batches = view.hide(batches, name)
+			// Every month keeps six week rows, so the controls stay under the pointer.
+			batches = dateGridRow(batches, name, "", false)
 		}
 	}
 	for _, control := range []struct {
@@ -75,13 +76,13 @@ func dateMonthBatches(now time.Time, index int) (Batches, error) {
 func dateGridRow(batches Batches, name, text string, emphasis bool) Batches {
 	view := datePopup()
 	properties := view.rowArgs(name, popupEntry{value: text})
-	font := "SF Mono:Regular:12.0"
+	font := "Menlo:Regular:12.0"
 	if emphasis {
-		font = "SF Mono:Semibold:12.0"
+		font = "Menlo:Bold:12.0"
 	}
-	// Left alignment preserves column positions when the CLI trims trailing spaces.
+	// SketchyBar's max_chars clip measures ink bounds, excluding leading blank days.
 	properties = append(properties, "label.font="+font, "label.align=left",
-		"label.padding_left=24", "label.padding_right=24", "scroll_texts=off")
+		"label.padding_left=24", "label.padding_right=24", "label.max_chars=0", "scroll_texts=off")
 	return batch(batches, properties)
 }
 

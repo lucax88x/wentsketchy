@@ -44,6 +44,8 @@ func pointerTestWatcher(t *testing.T) (*PopupWatcher, *pointerTestBar, *popupwat
 	watcher.Update(popupwatch.Entry{Host: cpuItemPercentName, Width: 540, Bounds: bounds})
 	pointer := &popupwatch.Pointer{Point: popupwatch.Point{X: 200, Y: 200}}
 	watcher.pointer = func() (popupwatch.Pointer, bool) { return *pointer, true }
+	// The pointer starts inside, as it does after a click on the card.
+	require.NoError(t, watcher.Check(t.Context(), nil))
 	bar.queries = 0
 	return watcher, bar, pointer
 }
@@ -61,7 +63,9 @@ func TestUnitPopupPointerStaysInsideWithoutCommands(t *testing.T) {
 func TestUnitPopupPointerExitClosesAndInvalidatesLoad(t *testing.T) {
 	watcher, bar, pointer := pointerTestWatcher(t)
 	pointer.Point = popupwatch.Point{X: 1000, Y: 600}
-	require.NoError(t, watcher.Check(t.Context(), nil))
+	require.NoError(t, watcher.Check(t.Context(), bar.QueryBar))
+	require.Equal(t, 6, bar.queries, "one inventory and five CPU bounds queries")
+	require.False(t, watcher.Active())
 	require.Equal(t, "off", bar.props[cpuItemPercentName]["popup.drawing"])
 	require.Equal(t, "off", bar.props[cpuItemPercentName+".body"]["popup.drawing"])
 	require.Empty(t, bar.props[cpuItemPercentName+".body"]["script"])
@@ -98,7 +102,7 @@ func TestUnitPopupPointerSessionLossPreventsWrites(t *testing.T) {
 	watcher, bar, pointer := pointerTestWatcher(t)
 	pointer.Point = popupwatch.Point{X: 1000, Y: 600}
 	ended := errors.New("session replaced")
-	require.ErrorIs(t, watcher.Check(t.Context(), func(context.Context) error { return ended }), ended)
+	require.ErrorIs(t, watcher.Check(t.Context(), func(context.Context) (query.Bar, error) { return query.Bar{}, ended }), ended)
 	require.Zero(t, bar.queries)
 	require.Equal(t, "on", bar.props[cpuItemPercentName]["popup.drawing"])
 }
@@ -110,4 +114,33 @@ func TestUnitPopupPointerHandlesRemovedItems(t *testing.T) {
 	pointer.Point = popupwatch.Point{X: 1000, Y: 600}
 	require.NoError(t, watcher.Check(t.Context(), nil))
 	require.Empty(t, watcher.entries)
+}
+
+func TestUnitPopupShrinkingAwayFromPointerStaysOpen(t *testing.T) {
+	watcher, bar, pointer := pointerTestWatcher(t)
+	// A shorter page moves the footer above the pointer that clicked Next.
+	pointer.Point = popupwatch.Point{X: 300, Y: 295}
+	require.NoError(t, watcher.Check(t.Context(), nil))
+	shrunk := []popupwatch.Rect{{X: 100, Y: 100, Width: 541, Height: 150}}
+	watcher.Update(popupwatch.Entry{Host: cpuItemPercentName, Width: 540, Bounds: shrunk})
+	require.NoError(t, watcher.Check(t.Context(), nil))
+	require.Zero(t, bar.queries)
+	require.Equal(t, "on", bar.props[cpuItemPercentName]["popup.drawing"])
+	// Leaving after re-entering the smaller popup still closes it.
+	pointer.Point = popupwatch.Point{X: 300, Y: 200}
+	require.NoError(t, watcher.Check(t.Context(), nil))
+	pointer.Point = popupwatch.Point{X: 1000, Y: 600}
+	require.NoError(t, watcher.Check(t.Context(), nil))
+	require.Equal(t, "off", bar.props[cpuItemPercentName]["popup.drawing"])
+	require.False(t, watcher.Active())
+}
+
+func TestUnitPopupOutsideClickClosesBeforePointerReenters(t *testing.T) {
+	watcher, bar, pointer := pointerTestWatcher(t)
+	shrunk := []popupwatch.Rect{{X: 100, Y: 100, Width: 541, Height: 150}}
+	watcher.Update(popupwatch.Entry{Host: cpuItemPercentName, Width: 540, Bounds: shrunk})
+	bar.bounds[cpuItemPercentName+".body"] = shrunk
+	pointer.Point, pointer.Pressed = popupwatch.Point{X: 1000, Y: 600}, true
+	require.NoError(t, watcher.Check(t.Context(), nil))
+	require.Equal(t, "off", bar.props[cpuItemPercentName]["popup.drawing"])
 }

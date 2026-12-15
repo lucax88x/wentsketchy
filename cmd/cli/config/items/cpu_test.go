@@ -33,7 +33,7 @@ func TestUnitTopProcess(t *testing.T) {
 	require.Equal(t, "high", got.name)
 	name := truncateString("日本語のプロセス名です", 8)
 	require.True(t, utf8.ValidString(name))
-	require.Equal(t, "日本語のプロセス...", name)
+	require.Equal(t, "日本語のプロセス…", name)
 	require.Equal(t, "short", truncateString("short", 8))
 }
 
@@ -102,6 +102,8 @@ func TestUnitCPUProcessQueryOverlapsSample(t *testing.T) {
 			return cpustats.Load{}, ctx.Err()
 		}
 	}
-	_, err := item.Update(t.Context(), nil, "", &args.In{Name: cpuItemPercentName, Event: "routine"})
+	batches, err := item.Update(t.Context(), nil, "", &args.In{Name: cpuItemPercentName, Event: "display_change"})
 	require.NoError(t, err)
+	require.Equal(t, []string{"label=", "label=0%"}, widgetSettings(t, batches, cpuItemPercentName))
+	require.Equal(t, []string{"label=", "label=idle · 0%"}, widgetSettings(t, batches, cpuItemTopName))
 }

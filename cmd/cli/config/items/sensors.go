@@ -3,9 +3,13 @@ package items
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -16,7 +20,16 @@ import (
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 )
 
-const statsApp = "/Applications/Stats.app/Contents/Resources/smc"
+const statsHelper = "Applications/Stats.app/Contents/Resources/smc"
+
+func statsHelperPath() string {
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		if path, err := exec.LookPath(filepath.Join(home, statsHelper)); err == nil {
+			return path
+		}
+	}
+	return "/" + statsHelper
+}
 
 type SensorsItem struct {
 	logger  *slog.Logger
@@ -40,11 +53,41 @@ func (i SensorsItem) Init(
 	position sketchybar.Position,
 	batches Batches,
 ) (Batches, error) {
-	return initMetricCard(position, batches, metricCard{
+	batches, err := initMetricCard(position, batches, metricCard{
 		name:    "sensors",
 		primary: sensorsItemTemperaturesName, secondary: sensorsItemFansName, icon: icons.ThermoMedium, caption: "FANS",
-		textWidth: 88, frequency: 4, callback: sensorsItemFansName,
+		textWidth: 56, frequency: 4, callback: sensorsItemFansName,
 	})
+	if err != nil {
+		return batches, err
+	}
+	menu, err := args.BuildCommand(SensorsMenuCommand)
+	if err != nil {
+		return batches, fmt.Errorf("sensors: build menu command: %w", err)
+	}
+	for _, name := range []string{sensorsItemTemperaturesName, sensorsItemFansName} {
+		batches = batch(batches, s("--set", name, "click_script="+menu))
+	}
+	return batches, nil
+}
+
+// SensorsMenuCommand opens the TG Pro popup.
+const SensorsMenuCommand = "sensors-menu"
+
+const tgProApp = "TG Pro"
+
+// NativeMenu presses TG Pro's menu bar icon, like the VPN clients' icons.
+// When macOS hides it from Accessibility, it opens TG Pro instead.
+func (i SensorsItem) NativeMenu(ctx context.Context) error {
+	_, pressErr := i.command.Run(ctx, "/usr/bin/osascript", "-e", vpnMenuScript(tgProApp))
+	if pressErr == nil {
+		return nil
+	}
+	i.logger.DebugContext(ctx, "sensors: TG Pro menu item unavailable, opening app", "error", pressErr)
+	if _, err := i.command.Run(ctx, "/usr/bin/open", "-a", tgProApp); err != nil {
+		return fmt.Errorf("sensors: open %s: %w", tgProApp, errors.Join(pressErr, err))
+	}
+	return nil
 }
 
 func (i SensorsItem) Update(
@@ -53,17 +96,18 @@ func (i SensorsItem) Update(
 	_ sketchybar.Position,
 	input *args.In,
 ) (Batches, error) {
-	if input.Name != sensorsItemFansName || !periodicEvent(input.Event) {
+	if input.Name != sensorsItemFansName || !refreshEvent(input.Event) {
 		return batches, nil
 	}
 	collectCtx, cancel := context.WithTimeout(ctx, collectionTimeout)
 	defer cancel()
-	fans, fanErr := i.command.Run(collectCtx, statsApp, "fans")
+	helper := statsHelperPath()
+	fans, fanErr := i.command.Run(collectCtx, helper, "fans")
 	fanLabel := unavailable
 	if fanErr == nil {
 		fanLabel, fanErr = parseFans(fans)
 	}
-	temps, tempErr := i.command.Run(collectCtx, statsApp, "list", "-t")
+	temps, tempErr := i.command.Run(collectCtx, helper, "list", "-t")
 	temperatureLabel := unavailable
 	if tempErr == nil {
 		var reading temperatures
@@ -76,13 +120,13 @@ func (i SensorsItem) Update(
 		return batches, ctx.Err()
 	}
 	if fanErr != nil {
-		i.logger.WarnContext(ctx, "sensors: fan reading unavailable", "program", statsApp, "operation", "fans", "error", fanErr)
+		i.logger.WarnContext(ctx, "sensors: fan reading unavailable", "program", helper, "operation", "fans", "error", fanErr)
 	}
 	if tempErr != nil {
-		i.logger.WarnContext(ctx, "sensors: temperature reading unavailable", "program", statsApp, "operation", "list", "error", tempErr)
+		i.logger.WarnContext(ctx, "sensors: temperature reading unavailable", "program", helper, "operation", "list", "error", tempErr)
 	}
-	batches = setLabel(batches, sensorsItemFansName, fanLabel)
-	return setLabel(batches, sensorsItemTemperaturesName, temperatureLabel), nil
+	batches = setLabel(batches, input.Event, sensorsItemFansName, fanLabel)
+	return setLabel(batches, input.Event, sensorsItemTemperaturesName, temperatureLabel), nil
 }
 
 type fanReadingError struct {
@@ -168,12 +212,12 @@ type temperatures struct {
 func (t temperatures) label() string {
 	highest, average := unavailable, unavailable
 	if t.highest > 0 {
-		highest = fmt.Sprintf("%.0f°C", t.highest)
+		highest = fmt.Sprintf("%.0f°", t.highest)
 	}
 	if t.averageCPUs > 0 {
-		average = fmt.Sprintf("%.0f°C", t.averageCPUs)
+		average = fmt.Sprintf("%.0f°", t.averageCPUs)
 	}
-	return highest + " / " + average
+	return highest + "/" + average
 }
 
 func parseTemperatures(out string) (temperatures, error) {

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -43,10 +45,10 @@ func TestUnitFanReadings(t *testing.T) {
 func TestUnitTemperatureReadings(t *testing.T) {
 	got, err := parseTemperatures(tempsFixture)
 	require.NoError(t, err)
-	require.Equal(t, "70°C / 50°C", got.label())
+	require.Equal(t, "70°/50°", got.label())
 	got, err = parseTemperatures("[TB0T] 30\n[TC10] NaN\n[TC11] +Inf\n[TC12] -1\n[TC13] bad")
 	require.NoError(t, err)
-	require.Equal(t, "30°C / N/A", got.label())
+	require.Equal(t, "30°/N/A", got.label())
 	for _, out := range []string{"", "[INFO]: found 247 keys", "[TC10] 0", "[TC10] +Inf", "broken 99", strings.Repeat("x", 70_000)} {
 		_, err := parseTemperatures(out)
 		require.Error(t, err)
@@ -54,13 +56,19 @@ func TestUnitTemperatureReadings(t *testing.T) {
 }
 
 func TestUnitSensorsPartialFailuresAndRecovery(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	helper := filepath.Join(home, "Applications", "Stats.app", "Contents", "Resources", "smc")
+	require.Equal(t, "/Applications/Stats.app/Contents/Resources/smc", statsHelperPath())
+	require.NoError(t, os.MkdirAll(filepath.Dir(helper), 0700))
+	require.NoError(t, os.WriteFile(helper, nil, 0700))
 	for _, failed := range []string{"fans", "list"} {
 		t.Run(failed, func(t *testing.T) {
 			failing := true
 			item := NewSensorsItem(testutils.CreateTestLogger(), widgetRunnerFunc(func(
 				ctx context.Context, name string, argv ...string,
 			) (string, error) {
-				require.Equal(t, statsApp, name)
+				require.Equal(t, helper, name)
 				_, ok := ctx.Deadline()
 				require.True(t, ok)
 				if failing && argv[0] == failed {
@@ -77,16 +85,19 @@ func TestUnitSensorsPartialFailuresAndRecovery(t *testing.T) {
 			require.NoError(t, err)
 			if failed == "fans" {
 				require.Contains(t, widgetSettings(t, batches, sensorsItemFansName), "label=N/A")
-				require.Contains(t, widgetSettings(t, batches, sensorsItemTemperaturesName), "label=70°C / 50°C")
+				require.Contains(t, widgetSettings(t, batches, sensorsItemTemperaturesName), "label=70°/50°")
 			} else {
 				require.Contains(t, widgetSettings(t, batches, sensorsItemFansName), "label=1901 RPM")
 				require.Contains(t, widgetSettings(t, batches, sensorsItemTemperaturesName), "label=N/A")
 			}
 			failing = false
+			input.Event = "display_change"
 			batches, err = item.Update(t.Context(), nil, "", input)
 			require.NoError(t, err)
-			require.Contains(t, widgetSettings(t, batches, sensorsItemFansName), "label=1901 RPM")
-			require.Contains(t, widgetSettings(t, batches, sensorsItemTemperaturesName), "label=70°C / 50°C")
+			require.Equal(t, Batches{
+				{"--set", sensorsItemFansName, "label=", "label=1901 RPM"},
+				{"--set", sensorsItemTemperaturesName, "label=", "label=70°/50°"},
+			}, batches)
 		})
 	}
 }
@@ -122,4 +133,21 @@ func TestUnitFanWarningRetainsRejectedValue(t *testing.T) {
 		require.Equal(t, tc.index, record.Error.Index)
 		require.Equal(t, "RPM", record.Error.Unit)
 	}
+}
+
+func TestUnitSensorsNativeMenuFallsBackToApp(t *testing.T) {
+	var calls [][]string
+	item := NewSensorsItem(testutils.CreateTestLogger(), widgetRunnerFunc(func(
+		_ context.Context, name string, argv ...string,
+	) (string, error) {
+		calls = append(calls, append([]string{name}, argv...))
+		if name == "/usr/bin/osascript" {
+			return "", errors.New("not found")
+		}
+		return "", nil
+	}))
+	require.NoError(t, item.NativeMenu(t.Context()))
+	require.Len(t, calls, 2)
+	require.Contains(t, calls[0][2], `application process "TG Pro"`)
+	require.Equal(t, []string{"/usr/bin/open", "-a", "TG Pro"}, calls[1])
 }

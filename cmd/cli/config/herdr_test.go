@@ -33,3 +33,36 @@ func TestUnitHerdrConfiguration(t *testing.T) {
 	_, err := config.ReadYaml()
 	require.Error(t, err)
 }
+
+func TestUnitVPNConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CONFIG_DIR", dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"),
+		[]byte("right: [vpn]\nvpn:\n  providers: [globalprotect]\n"), 0600))
+	cfg, err := config.ReadYaml()
+	require.NoError(t, err)
+	require.Equal(t, []string{"globalprotect"}, cfg.VPN.Providers)
+
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("right: [vpn]\n"), 0600))
+	cfg, err = config.ReadYaml()
+	require.NoError(t, err)
+	require.Empty(t, cfg.VPN.Providers, "omitted providers fall back to every client")
+}
+
+func TestUnitControlsConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CONFIG_DIR", dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte("right: [controls]\n"), 0600))
+	cfg, err := config.ReadYaml()
+	require.NoError(t, err)
+	for _, name := range []string{"controls", "wifi", "bluetooth", "audio"} {
+		require.True(t, cfg.Enabled(name), "%s is enabled through controls", name)
+	}
+	require.False(t, cfg.Enabled("vpn"))
+
+	for _, text := range []string{"right: [controls, wifi]\n", "left: [audio]\nright: [controls]\n"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(text), 0600))
+		_, err = config.ReadYaml()
+		require.ErrorContains(t, err, "already part of controls", text)
+	}
+}

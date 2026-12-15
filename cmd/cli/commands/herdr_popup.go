@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/cmd/cli/console"
 	"github.com/lucax88x/wentsketchy/cmd/cli/runner"
 	"github.com/lucax88x/wentsketchy/internal/wentsketchy"
@@ -41,6 +42,15 @@ func NewHerdrPopupCmd(ctx context.Context, logger *slog.Logger, viper *viper.Vip
 				ctx context.Context, _ *console.Console, argv []string, di *wentsketchy.Wentsketchy,
 			) error {
 				if !di.Config.Cfg.Enabled("herdr") {
+					return nil
+				}
+				action := argv[0]
+				if items.IsHerdrToggle(action) {
+					action = nativeToggleAction
+				}
+				if tryNativeMenu(ctx, di, action, func() error {
+					return di.Config.Items.Herdr.NativePopup(ctx, argv[0], argv[1])
+				}) {
 					return nil
 				}
 				return di.Config.Items.Herdr.Popup(ctx, argv[0], argv[1])

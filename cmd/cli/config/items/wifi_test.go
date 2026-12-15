@@ -126,49 +126,39 @@ func fakeWiFiMeasurement(item WiFiItem) WiFiItem {
 	return item
 }
 
-func TestUnitWiFiCardFitsLongestRow(t *testing.T) {
-	state := "redacted"
+func TestUnitWiFiCardFitsNetworkName(t *testing.T) {
+	state := "helper"
 	item := wifiFixtureItem(t, &state)
 	item.measureText = func(text, _, _ string, _ float64) int {
-		switch text {
-		case wifiTitle:
-			return 22
-		case wifiConnected:
-			return 46
-		case "café guest":
+		if text == "café guest" {
 			return 90
-		default:
-			return 24
 		}
+		return 24
 	}
-	for _, test := range []struct{ state, width string }{
-		{"redacted", "54"}, {"helper", "98"}, {"redacted", "54"},
-	} {
+	for _, test := range []struct{ state, width string }{{"helper", "98"}, {"connected", "32"}} {
 		state = test.state
 		batches, err := item.Update(t.Context(), nil, "right", &args.In{Name: wifiItemName, Event: events.Routine})
 		require.NoError(t, err)
-		for _, name := range []string{wifiItemName, wifiDetailName} {
-			require.Contains(t, widgetSettings(t, batches, name), "label.width="+test.width,
-				"both rows must fit the wider line and shrink after a shorter network name")
-		}
+		require.Contains(t, widgetSettings(t, batches, wifiItemName), "label.width="+test.width,
+			"the single line must fit the network name and shrink after a shorter one")
 	}
 }
 
 func TestUnitWiFiEventsAndRecovery(t *testing.T) {
 	state := "connected"
 	item := wifiFixtureItem(t, &state)
-	for _, event := range []string{events.Routine, events.Forced, events.WifiChange, events.SystemWoke} {
+	for _, event := range []string{events.Routine, events.Forced, events.WifiChange, events.SystemWoke, events.DisplayChange} {
 		batches, err := item.Update(t.Context(), nil, "right", &args.In{Name: wifiItemName, Event: event})
 		require.NoError(t, err)
 		require.Contains(t, widgetSettings(t, batches, wifiItemName), `label=café "guest" $(ignored)`)
-		require.Contains(t, widgetSettings(t, batches, wifiDetailName), "label="+wifiConnected)
+		require.NotContains(t, Flatten(batches...), wifiDetailName, "the card has a single text line")
 		require.NotContains(t, Flatten(batches...), "label=192.0.2.10", "IP addresses belong in the details popup")
 	}
 	for _, test := range []struct{ state, label, icon string }{
-		{"error", unavailable, icons.WiFiDisconnected},
-		{"off", wifiOff, icons.WiFiDisconnected},
-		{"disconnected", wifiDisconnected, icons.WiFiDisconnected},
-		{"redacted", wifiTitle, icons.WiFi},
+		{"error", "", icons.WiFiDisconnected},
+		{"off", "", icons.WiFiDisconnected},
+		{"disconnected", "", icons.WiFiDisconnected},
+		{"redacted", "", icons.WiFi},
 		{"helper", "café guest", icons.WiFi},
 		{"connected", `café "guest" $(ignored)`, icons.WiFi},
 	} {
@@ -177,6 +167,11 @@ func TestUnitWiFiEventsAndRecovery(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, widgetSettings(t, batches, wifiItemName), "label="+test.label)
 		require.Contains(t, widgetSettings(t, batches, wifiItemName), "icon="+test.icon)
+		drawing := "label.drawing=on"
+		if test.label == "" {
+			drawing = "label.drawing=off"
+		}
+		require.Contains(t, widgetSettings(t, batches, wifiItemName), drawing, "idle states show the icon alone")
 	}
 	for _, input := range []*args.In{
 		{Name: wifiDetailName, Event: events.Routine}, {Name: wifiItemName, Event: events.MouseClicked},

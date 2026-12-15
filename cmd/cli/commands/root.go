@@ -43,6 +43,14 @@ func NewRootCmd(
 				attrs = append(attrs, slog.String("widget", "herdr"))
 			case "wifi-menu", "wifi-details":
 				attrs = append(attrs, slog.String("widget", "wifi"))
+			case "bluetooth-menu":
+				attrs = append(attrs, slog.String("widget", "bluetooth"))
+			case "audio-menu":
+				attrs = append(attrs, slog.String("widget", "audio"))
+			case "theme-menu":
+				attrs = append(attrs, slog.String("widget", "main_icon"))
+			case "vpn-menu":
+				attrs = append(attrs, slog.String("widget", "vpn"))
 			}
 			logging.SetInvocation(logger, cmd.Name(), attrs...)
 		},
@@ -60,6 +68,13 @@ func NewRootCmd(
 	rootCmd.AddCommand(NewHerdrPopupCmd(ctx, logger, viper, output))
 	rootCmd.AddCommand(NewWiFiMenuCmd(ctx, logger, viper, output))
 	rootCmd.AddCommand(NewWiFiDetailsCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewBluetoothMenuCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewAudioMenuCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewVPNMenuCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewSensorsMenuCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewThemeMenuCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewThemeCmd(ctx, logger, viper, output))
+	rootCmd.AddCommand(NewStyleCmd(ctx, logger, viper, output))
 
 	rootCmd.AddCommand(&cobra.Command{Use: "update", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, argv []string) error {
 		return runner.RunCmdE(ctx, logger, viper, output, argv, func(

@@ -10,19 +10,25 @@ import (
 	"github.com/lucax88x/wentsketchy/internal/homedir"
 	"github.com/lucax88x/wentsketchy/internal/popupwatch"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
+	"github.com/lucax88x/wentsketchy/internal/sketchybar/query"
 )
 
 // PopupWatcher supplements SketchyBar's exit events. All state changes happen in
 // start's serial loop; ordinary callbacks only send updated native bounds.
 type PopupWatcher struct {
-	bar         sketchybar.API
-	entries     map[string]popupwatch.Entry
+	bar     sketchybar.API
+	entries map[string]popupwatch.Entry
+	// armed marks popups the pointer has entered since their last render.
+	// A render can shrink a popup away from the pointer, such as a shorter
+	// page after a click on Next; that alone must not count as leaving it.
+	armed       map[string]bool
 	pointer     func() (popupwatch.Pointer, bool)
 	lastPressed bool
 }
 
 func NewPopupWatcher(bar sketchybar.API) *PopupWatcher {
-	return &PopupWatcher{bar: bar, entries: make(map[string]popupwatch.Entry), pointer: popupwatch.Sample}
+	return &PopupWatcher{bar: bar, entries: make(map[string]popupwatch.Entry), armed: make(map[string]bool),
+		pointer: popupwatch.Sample}
 }
 
 func popupWatchScope(bar sketchybar.API) string {
@@ -38,6 +44,9 @@ func popupWatchScope(bar sketchybar.API) string {
 	return dir + "\x00" + name
 }
 
+// PopupScope identifies this SketchyBar instance for popup sockets.
+func PopupScope(bar sketchybar.API) string { return popupWatchScope(bar) }
+
 func (watcher *PopupWatcher) Listen(ctx context.Context, events chan<- popupwatch.Entry) error {
 	return popupwatch.Listen(ctx, popupWatchScope(watcher.bar), events)
 }
@@ -49,16 +58,20 @@ func (watcher *PopupWatcher) Update(entry popupwatch.Entry) {
 	}
 	if entry.Width > 0 && entry.Width <= 4096 && len(entry.Bounds) > 0 {
 		watcher.entries[entry.Host] = entry
+		watcher.armed[entry.Host] = false
 	}
 }
+
+func (watcher *PopupWatcher) Active() bool { return watcher != nil && len(watcher.entries) > 0 }
 
 func containsPointer(bounds []popupwatch.Rect, point popupwatch.Point) bool {
 	return slices.ContainsFunc(bounds, func(rect popupwatch.Rect) bool { return rect.Contains(point) })
 }
 
 // Check is cheap while the pointer stays inside: no commands or data queries.
-// A pointer exit or mouse press rechecks native bounds under the widget's lock.
-func (watcher *PopupWatcher) Check(ctx context.Context, guard func(context.Context) error) error {
+// A pointer exit after entering, or any mouse press, rechecks native bounds
+// under the widget's lock.
+func (watcher *PopupWatcher) Check(ctx context.Context, inventory func(context.Context) (query.Bar, error)) error {
 	if len(watcher.entries) == 0 {
 		return nil
 	}
@@ -69,32 +82,38 @@ func (watcher *PopupWatcher) Check(ctx context.Context, guard func(context.Conte
 	clicked := pointer.Pressed && !watcher.lastPressed
 	watcher.lastPressed = pointer.Pressed
 	for host, entry := range watcher.entries {
-		if !clicked && containsPointer(entry.Bounds, pointer.Point) {
+		if containsPointer(entry.Bounds, pointer.Point) {
+			watcher.armed[host] = true
+			if !clicked {
+				continue
+			}
+		}
+		if !clicked && !watcher.armed[host] {
 			continue
 		}
 		lock := popupLocker(withPopupLock)
 		if isHerdrHost(host) {
 			lock = herdr.WithLock
 		}
-		if err := lock(ctx, func() error { return watcher.checkPopup(ctx, entry, guard) }); err != nil {
+		if err := lock(ctx, func() error { return watcher.checkPopup(ctx, entry, inventory) }); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (watcher *PopupWatcher) checkPopup(ctx context.Context, entry popupwatch.Entry, guard func(context.Context) error) error {
-	if guard != nil {
-		if err := guard(ctx); err != nil {
-			return err
-		}
+func (watcher *PopupWatcher) checkPopup(
+	ctx context.Context, entry popupwatch.Entry, inventory func(context.Context) (query.Bar, error),
+) error {
+	if inventory == nil {
+		inventory = watcher.bar.QueryBar
 	}
-	state, err := watcher.bar.QueryBar(ctx)
+	state, err := inventory(ctx)
 	if err != nil {
 		return err
 	}
 	if !slices.Contains(state.Items, entry.Host) {
-		delete(watcher.entries, entry.Host)
+		watcher.forget(entry.Host)
 		return nil
 	}
 	visible, err := watcher.bar.PopupVisible(ctx, entry.Host)
@@ -102,7 +121,7 @@ func (watcher *PopupWatcher) checkPopup(ctx context.Context, entry popupwatch.En
 		return err
 	}
 	if !visible {
-		delete(watcher.entries, entry.Host)
+		watcher.forget(entry.Host)
 		return nil
 	}
 	view := newPopup(entry.Host, 1)
@@ -120,7 +139,7 @@ func (watcher *PopupWatcher) checkPopup(ctx context.Context, entry popupwatch.En
 	if err := watcher.bar.Run(ctx, Flatten(view.close(nil)...)); err != nil {
 		return err
 	}
-	delete(watcher.entries, entry.Host)
+	watcher.forget(entry.Host)
 	return nil
 }
 
@@ -163,4 +182,9 @@ func (view popupView) notifyPointer(ctx context.Context, bar sketchybar.API) {
 	// Notifications are best effort; rendering must not depend on the watcher.
 	_ = popupwatch.Notify(ctx, scope, popupwatch.Entry{Host: view.host,
 		Width: view.keyWidth + view.valueWidth, Bounds: bounds})
+}
+
+func (watcher *PopupWatcher) forget(host string) {
+	delete(watcher.entries, host)
+	delete(watcher.armed, host)
 }

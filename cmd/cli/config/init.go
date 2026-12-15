@@ -55,34 +55,24 @@ func (cfg *Config) InitSession(ctx context.Context, marker string) error {
 		return fmt.Errorf("config: bar %w", err)
 	}
 
-	batches, err = cfg.initList(ctx, batches, sketchybar.PositionLeft, cfg.Cfg.Left)
-
-	if err != nil {
-		return fmt.Errorf("config: left %w", err)
-	}
-
-	batches, err = cfg.initList(ctx, batches, sketchybar.PositionLeftNotch, cfg.Cfg.LeftNotch)
-
-	if err != nil {
-		return fmt.Errorf("config: left notch %w", err)
-	}
-
-	batches, err = cfg.initList(ctx, batches, sketchybar.PositionCenter, cfg.Cfg.Center)
-
-	if err != nil {
-		return fmt.Errorf("config: center %w", err)
-	}
-
-	batches, err = cfg.initList(ctx, batches, sketchybar.PositionRight, reverse(cfg.Cfg.Right))
-
-	if err != nil {
-		return fmt.Errorf("config: right %w", err)
-	}
-
-	batches, err = cfg.initList(ctx, batches, sketchybar.PositionRightNotch, reverse(cfg.Cfg.RightNotch))
-
-	if err != nil {
-		return fmt.Errorf("config: right notch %w", err)
+	for _, list := range []struct {
+		label    string
+		position sketchybar.Position
+		names    []string
+	}{
+		{"left", sketchybar.PositionLeft, cfg.Cfg.Left},
+		{"left notch", sketchybar.PositionLeftNotch, cfg.Cfg.LeftNotch},
+		{"center", sketchybar.PositionCenter, cfg.Cfg.Center},
+		{"right", sketchybar.PositionRight, reverse(cfg.Cfg.Right)},
+		{"right notch", sketchybar.PositionRightNotch, reverse(cfg.Cfg.RightNotch)},
+	} {
+		start := len(batches)
+		batches, err = cfg.initList(ctx, batches, list.position, list.names)
+		if err != nil {
+			return fmt.Errorf("config: %s %w", list.label, err)
+		}
+		// The merged style draws one strip behind everything this position created.
+		batches = items.MergedStrip(batches, list.position, items.AddedItems(batches[start:], list.position))
 	}
 
 	if marker != "" {

@@ -7,6 +7,7 @@ type BackgroundOptions struct {
 	Padding      PaddingOptions
 	Drawing      string
 	Height       *int
+	YOffset      *int
 	CornerRadius *int
 }
 
@@ -25,6 +26,9 @@ func (opts BackgroundOptions) ToArgs(parent *string) []string {
 	}
 	if opts.Height != nil {
 		args = withParent(args, parent, "background.height=%d", *opts.Height)
+	}
+	if opts.YOffset != nil {
+		args = withParent(args, parent, "background.y_offset=%d", *opts.YOffset)
 	}
 	if opts.CornerRadius != nil {
 		args = withParent(args, parent, "background.corner_radius=%d", *opts.CornerRadius)

@@ -109,6 +109,7 @@ type ItemLabelOptions struct {
 	Width     *int
 	YOffset   *int
 	Align     string
+	MaxChars  *int
 }
 
 func (opts ItemLabelOptions) ToArgs() []string {
@@ -136,6 +137,9 @@ func (opts ItemLabelOptions) ToArgs() []string {
 	}
 	if opts.YOffset != nil {
 		args = with(args, "label.y_offset=%d", *opts.YOffset)
+	}
+	if opts.MaxChars != nil {
+		args = with(args, "label.max_chars=%d", *opts.MaxChars)
 	}
 	if opts.Align != "" {
 		args = with(args, "label.align=%s", opts.Align)

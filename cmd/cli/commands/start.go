@@ -16,13 +16,14 @@ import (
 
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/args"
 	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
-	"github.com/lucax88x/wentsketchy/cmd/cli/config/settings"
+
 	"github.com/lucax88x/wentsketchy/cmd/cli/console"
 	"github.com/lucax88x/wentsketchy/cmd/cli/runner"
 
 	"github.com/lucax88x/wentsketchy/internal/herdr"
 	"github.com/lucax88x/wentsketchy/internal/logging"
 	"github.com/lucax88x/wentsketchy/internal/popupwatch"
+
 	"github.com/lucax88x/wentsketchy/internal/wentsketchy"
 
 	"github.com/spf13/cobra"
@@ -80,7 +81,11 @@ func startSession(ctx context.Context, di *wentsketchy.Wentsketchy) error {
 	cfg := di.Config.Cfg
 	if !cfg.Enabled("aerospace") && !cfg.Enabled("herdr") && !cfg.Enabled("cpu") &&
 		!cfg.Enabled("date") && !cfg.Enabled("wifi") {
-		return di.Config.Init(ctx)
+		if err := di.Config.Init(ctx); err != nil {
+			return err
+		}
+		prewarmPopups(ctx, di)
+		return nil
 	}
 	lock, err := acquireStartLock()
 	if err != nil {
@@ -108,7 +113,7 @@ func startSession(ctx context.Context, di *wentsketchy.Wentsketchy) error {
 func runSubscribers(ctx context.Context, di *wentsketchy.Wentsketchy, session *barSession) error {
 	// Applying and drawing a full initial widget batch can keep SketchyBar's
 	// native event loop busy longer than a normal runtime refresh.
-	if err := session.checkWithin(ctx, 30*time.Second); err != nil {
+	if _, err := session.inventory(ctx, 30*time.Second); err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -131,6 +136,16 @@ func runSubscribers(ctx context.Context, di *wentsketchy.Wentsketchy, session *b
 			di.Logger.WarnContext(ctx, "popup pointer watcher unavailable", "component", "popup_watcher", "error", err)
 		}
 	})
+	workers.Go(func() {
+		defer logging.Panic(ctx, di.Logger.With("component", "popup"))
+		prewarmPopups(ctx, di)
+	})
+	if di.Config.Cfg.Popups.Native {
+		workers.Go(func() {
+			defer logging.Panic(ctx, di.Logger.With("component", "native_menu"))
+			runMenuHelper(ctx, di)
+		})
+	}
 	if di.Config.Cfg.Enabled("aerospace") {
 		aerospaceEvents = make(chan barEvent, 1)
 		workers.Go(func() {
@@ -161,6 +176,8 @@ type barLoop struct {
 	di              *wentsketchy.Wentsketchy
 	session         *barSession
 	aerospaceDirty  bool
+	resyncFocus     bool
+	subscribed      bool
 	herdrDirty      bool
 	herdrConnected  bool
 	herdrRetryAfter time.Time
@@ -171,43 +188,82 @@ type barLoop struct {
 func (loop *barLoop) run(ctx context.Context, aerospaceEvents <-chan barEvent, herdrEvents <-chan herdr.Change) error {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
-	refresh := time.NewTicker(100 * time.Millisecond)
+	refresh := time.NewTimer(100 * time.Millisecond)
+	refresh.Stop()
+	var scheduled time.Time
+	var refreshC <-chan time.Time
 	defer refresh.Stop()
 	health := time.NewTicker(time.Second)
 	defer health.Stop()
 	for {
+		next := loop.nextRefresh(time.Now())
+		switch {
+		case next.IsZero() && refreshC != nil:
+			refresh.Stop()
+			refreshC = nil
+		case !next.IsZero() && (refreshC == nil || next.Before(scheduled)):
+			refresh.Reset(time.Until(next))
+			scheduled, refreshC = next, refresh.C
+		}
+		var err error
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-health.C:
-			if err := loop.session.check(ctx); err != nil {
-				return err
-			}
+			err = loop.session.check(ctx)
 		case <-ticker.C:
 			loop.aerospaceDirty = aerospaceEvents != nil
 			loop.herdrDirty = loop.herdrConnected
-		case <-refresh.C:
-			if err := loop.refresh(ctx); err != nil {
-				return err
-			}
+		case <-refreshC:
+			refreshC = nil
+			err = loop.refresh(ctx)
 		case entry := <-loop.popupEvents:
 			loop.popups.Update(entry)
 		case change := <-herdrEvents:
-			if err := loop.herdrChange(ctx, change); err != nil {
-				return err
-			}
+			err = loop.herdrChange(ctx, change)
 		case event := <-aerospaceEvents:
-			if event.Kind == "focused-workspace-changed" {
-				// A workspace switch can also follow a move to another monitor.
-				loop.aerospaceDirty = true
-			}
-			if event.Kind == "window-detected" || event.Kind == "" {
-				loop.aerospaceDirty = true
-			} else if err := loop.refreshAerospace(ctx, event); err != nil {
+			err = loop.aerospaceEvent(ctx, event)
+		}
+		if err != nil {
+			if err := loop.recoverSession(ctx, err); err != nil {
 				return err
 			}
 		}
 	}
+}
+
+func (loop *barLoop) aerospaceEvent(ctx context.Context, event barEvent) error {
+	if event.Kind == "" && loop.di.Config.Items.Aerospace != nil {
+		if loop.subscribed {
+			loop.di.Config.Items.Aerospace.InvalidateLayout()
+		}
+		loop.subscribed = true
+		loop.di.Aerospace.SetFocusedWorkspaceID("")
+		loop.resyncFocus = true
+	}
+	if event.Kind == "focus-changed" {
+		loop.resyncFocus = false
+	}
+	if event.Kind == "focused-workspace-changed" {
+		// A workspace switch can also follow a move to another monitor.
+		loop.aerospaceDirty = true
+	}
+	if event.Kind == "window-detected" || event.Kind == "" {
+		loop.aerospaceDirty = true
+		return nil
+	}
+	return loop.refreshAerospace(ctx, event)
+}
+
+func (loop *barLoop) nextRefresh(now time.Time) time.Time {
+	var next time.Time
+	if loop.aerospaceDirty || loop.popups.Active() || (loop.herdrDirty && !loop.herdrRetryAfter.After(now)) {
+		next = now.Add(100 * time.Millisecond)
+	}
+	if loop.herdrDirty && loop.herdrRetryAfter.After(now) && (next.IsZero() || loop.herdrRetryAfter.Before(next)) {
+		return loop.herdrRetryAfter
+	}
+	return next
 }
 
 func (loop *barLoop) refresh(ctx context.Context) error {
@@ -221,13 +277,10 @@ func (loop *barLoop) checkPopups(ctx context.Context) error {
 	if loop.popups == nil {
 		return nil
 	}
-	var sessionErr error
-	err := loop.popups.Check(ctx, func(ctx context.Context) error {
-		sessionErr = loop.session.check(ctx)
-		return sessionErr
-	})
-	if sessionErr != nil {
-		return sessionErr
+	err := loop.popups.Check(ctx, loop.session.verifiedInventory())
+	var sessionErr *sessionError
+	if errors.As(err, &sessionErr) {
+		return err
 	}
 	// A transient native query failure must not stop the bar's subscribers.
 	loop.logError(ctx, "popup_check", err)
@@ -275,15 +328,24 @@ func (loop *barLoop) refreshAerospace(ctx context.Context, event barEvent) error
 	if err := loop.session.check(ctx); err != nil {
 		return err
 	}
-	loop.logError(ctx, "aerospace_refresh:"+event.Kind, refreshAerospace(ctx, loop.di, event))
+	err := refreshAerospace(ctx, loop.di, event)
+	if err == nil && loop.resyncFocus && event.Kind == "" {
+		focused, queryErr := loop.di.Aerospace.FocusedWindow(ctx)
+		if queryErr == nil {
+			err = loop.di.Config.Items.Aerospace.FocusWindow(ctx, focused)
+			loop.resyncFocus = err != nil
+		}
+	}
+	loop.logError(ctx, "aerospace_refresh:"+event.Kind, err)
 	return nil
 }
 
 func (loop *barLoop) renderHerdr(ctx context.Context, agents []herdr.Agent, available bool) error {
-	if err := loop.session.check(ctx); err != nil {
+	err := loop.di.Config.Items.Herdr.RenderWithInventory(ctx, agents, available, loop.session.verifiedInventory())
+	var sessionErr *sessionError
+	if errors.As(err, &sessionErr) {
 		return err
 	}
-	err := loop.di.Config.Items.Herdr.Render(ctx, agents, available)
 	loop.logError(ctx, "herdr_render", err)
 	if err != nil && loop.herdrConnected {
 		loop.herdrDirty = true
@@ -307,19 +369,7 @@ func refreshAerospace(ctx context.Context, di *wentsketchy.Wentsketchy, event ba
 	if event.Kind != "focus-changed" {
 		return di.Config.Update(ctx, input)
 	}
-	tree := di.Aerospace.GetTree()
-	if tree == nil {
-		return nil
-	}
-	var batch []string
-	for id := range tree.IndexedWindows {
-		color := settings.Sketchybar.Aerospace.WindowColor
-		if id == event.Window {
-			color = settings.Sketchybar.Aerospace.WindowFocusedColor
-		}
-		batch = append(batch, "--set", fmt.Sprintf("aerospace.window.%d", id), "icon.color="+color)
-	}
-	return di.Sketchybar.Run(ctx, batch)
+	return di.Config.Items.Aerospace.FocusWindow(ctx, event.Window)
 }
 
 type barEvent struct {
@@ -414,4 +464,20 @@ func subscribeOnce(ctx context.Context, logger *slog.Logger, events chan<- barEv
 		return healthy, fmt.Errorf("subscription %s: %w; stderr=%q", reason, err, stderr.String())
 	}
 	return healthy, nil
+}
+
+// prewarmPopups creates popup windows once per bar start. Failure only costs
+// speed: each popup still creates its items and windows when first clicked.
+func prewarmPopups(ctx context.Context, di *wentsketchy.Wentsketchy) {
+	started := time.Now()
+	err := items.PrewarmPopups(ctx, di.Sketchybar)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		di.Logger.WarnContext(ctx, "popup prewarm failed", "component", "popup", "error", err)
+		return
+	}
+	di.Logger.DebugContext(ctx, "popups prewarmed", "component", "popup",
+		"duration_ms", float64(time.Since(started).Microseconds())/1000)
 }

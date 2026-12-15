@@ -34,3 +34,31 @@ func TestUnitInitializationLoadsColorsAndBorders(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, settings.Defaults(), settings.Sketchybar)
 }
+
+func TestUnitInitializationRegistersAliases(t *testing.T) {
+	original := settings.Sketchybar
+	t.Cleanup(func() { settings.Sketchybar = original })
+	for _, tc := range []struct {
+		name, yaml string
+		wantErr    bool
+	}{
+		{"custom", "aliases:\n  maccy: \"Maccy\"\nright: [maccy]\n", false},
+		{"collides with widget", "aliases:\n  wifi: \"Maccy\"\n", true},
+		{"empty menu item", "aliases:\n  maccy: \"\"\n", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("CONFIG_DIR", dir)
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(tc.yaml), 0600))
+			di, err := wentsketchy.NewWentsketchy(t.Context(), testutils.CreateTestLogger(), clock.NewSystemCock())
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			for _, name := range di.Config.Cfg.Right {
+				require.Contains(t, di.Config.IndexedItems, name)
+			}
+		})
+	}
+}

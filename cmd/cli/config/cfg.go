@@ -5,23 +5,34 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/lucax88x/wentsketchy/cmd/cli/config/items"
 	"github.com/lucax88x/wentsketchy/internal/homedir"
 	"github.com/lucax88x/wentsketchy/internal/sketchybar"
 	"gopkg.in/yaml.v2"
 )
 
 type Cfg struct {
-	Left       []string        `yaml:"left"`
-	Center     []string        `yaml:"center"`
-	Right      []string        `yaml:"right"`
-	LeftNotch  []string        `yaml:"left_notch"`
-	RightNotch []string        `yaml:"right_notch"`
-	Bar        BarConfig       `yaml:"bar"`
-	Colors     ColorOverrides  `yaml:"colors"`
-	Border     BorderOverrides `yaml:"border"`
-	Aerospace  AerospaceConfig `yaml:"aerospace"`
-	Herdr      HerdrConfig     `yaml:"herdr"`
+	Left       []string  `yaml:"left"`
+	Center     []string  `yaml:"center"`
+	Right      []string  `yaml:"right"`
+	LeftNotch  []string  `yaml:"left_notch"`
+	RightNotch []string  `yaml:"right_notch"`
+	Bar        BarConfig `yaml:"bar"`
+	// Theme names the preset used until one is picked from the main_icon menu.
+	Theme string `yaml:"theme"`
+	// Style names the frame style used until one is picked from the main_icon menu.
+	Style     string          `yaml:"style"`
+	Colors    ColorOverrides  `yaml:"colors"`
+	Border    BorderOverrides `yaml:"border"`
+	Aerospace AerospaceConfig `yaml:"aerospace"`
+	Herdr     HerdrConfig     `yaml:"herdr"`
+	VPN       VPNConfig       `yaml:"vpn"`
+	Popups    PopupsConfig    `yaml:"popups"`
+	// Aliases maps widget names to native menu bar items ("owner,name").
+	Aliases map[string]string `yaml:"aliases"`
 }
 
 // BarConfig controls the bar's window level.
@@ -46,6 +57,19 @@ func (cfg BarConfig) Validate() error {
 	}
 }
 
+// PopupsConfig selects how popups are drawn.
+type PopupsConfig struct {
+	// Native shows supported popups as native macOS menus through the
+	// Wentsketchy Menu helper, falling back to SketchyBar popups without it.
+	Native bool `yaml:"native"`
+}
+
+// VPNConfig picks the VPN clients the vpn widget shows, in order.
+// Leaving providers out shows every supported client.
+type VPNConfig struct {
+	Providers []string `yaml:"providers"`
+}
+
 type HerdrConfig struct {
 	Command    string `yaml:"command"`
 	MaxVisible int    `yaml:"max_visible"`
@@ -58,8 +82,14 @@ func (cfg HerdrConfig) VisibleLimit() int {
 	return cfg.MaxVisible
 }
 
-// Enabled reports whether a widget occurs in any configured position.
+// Enabled reports whether a widget occurs in any configured position, alone or inside controls.
 func (cfg *Cfg) Enabled(name string) bool {
+	return cfg.listed(name) || (slices.Contains(items.ControlsMembers(), name) && cfg.listed(controlsWidget))
+}
+
+const controlsWidget = "controls"
+
+func (cfg *Cfg) listed(name string) bool {
 	for _, group := range [][]string{cfg.Left, cfg.Center, cfg.Right, cfg.LeftNotch, cfg.RightNotch} {
 		for _, item := range group {
 			if item == name {
@@ -89,6 +119,19 @@ func (cfg *Cfg) normalizeDateWidget() {
 		}
 		*group = merged
 	}
+}
+
+// validateControls rejects widgets listed both alone and inside controls, which would add their items twice.
+func (cfg *Cfg) validateControls() error {
+	if !cfg.listed(controlsWidget) {
+		return nil
+	}
+	for _, name := range items.ControlsMembers() {
+		if cfg.listed(name) {
+			return fmt.Errorf("config: %s is already part of controls; list one or the other", name)
+		}
+	}
+	return nil
 }
 
 // AerospaceConfig controls optional parts of the AeroSpace widget.
@@ -128,6 +171,12 @@ func ReadYaml() (*Cfg, error) {
 	if err := cfg.Bar.Validate(); err != nil {
 		return nil, err
 	}
+	if err := validateTheme(cfg.Theme); err != nil {
+		return nil, err
+	}
+	if err := validateStyle(cfg.Style); err != nil {
+		return nil, err
+	}
 	if err := cfg.Colors.Validate(); err != nil {
 		return nil, err
 	}
@@ -136,6 +185,14 @@ func ReadYaml() (*Cfg, error) {
 	}
 	if cfg.Herdr.MaxVisible < 0 {
 		return nil, errors.New("config: herdr.max_visible must be positive")
+	}
+	for name, menuItem := range cfg.Aliases {
+		if strings.TrimSpace(name) == "" || strings.TrimSpace(menuItem) == "" {
+			return nil, fmt.Errorf("config: aliases.%s must name a native menu item", name)
+		}
+	}
+	if err := cfg.validateControls(); err != nil {
+		return nil, err
 	}
 	cfg.normalizeDateWidget()
 	return &cfg, nil

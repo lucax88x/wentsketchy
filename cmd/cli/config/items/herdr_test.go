@@ -49,8 +49,10 @@ func (core *agentCore) Get(ctx context.Context, _ string) (herdr.Terminal, error
 
 // agentBar checks generated batches against an item inventory, including popup children.
 type agentBar struct {
-	items []string
-	props map[string]map[string]string
+	writes int
+	last   []string
+	items  []string
+	props  map[string]map[string]string
 }
 
 func (bar *agentBar) PopupWatchScope() string { return fmt.Sprintf("unit:%p", bar) }
@@ -70,6 +72,8 @@ func (bar *agentBar) PopupToken(_ context.Context, name string) (string, error) 
 }
 
 func (bar *agentBar) Run(_ context.Context, argv []string) error {
+	bar.writes++
+	bar.last = slices.Clone(argv)
 	for index := 0; index < len(argv); {
 		switch argv[index] {
 		case "--animate", "--subscribe":
@@ -153,6 +157,64 @@ func setupAgentItemAt(t *testing.T, core *agentCore, limit int, position sketchy
 	require.NoError(t, err)
 	require.NoError(t, bar.Run(t.Context(), items.Flatten(batches...)))
 	return item, bar
+}
+
+func TestUnitHerdrRenderDelta(t *testing.T) {
+	item, bar := setupAgentItem(t, &agentCore{}, 2)
+	agents := []herdr.Agent{{Address: "a", Status: "working"}}
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	writes := bar.writes
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	require.Equal(t, writes, bar.writes)
+	agents[0].Status = "blocked"
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	require.NotContains(t, bar.last, "--move")
+	require.NotContains(t, bar.last, "--animate")
+	name := agentItemName("a") + ".spacer"
+	idx := slices.Index(bar.items, name)
+	bar.items = slices.Delete(bar.items, idx, idx+1)
+	delete(bar.props, name)
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	require.Equal(t, "on", bar.props[name]["drawing"])
+	require.Contains(t, bar.last, "--move")
+	writes = bar.writes
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	require.Equal(t, writes, bar.writes)
+}
+
+type partialCreateBar struct {
+	*agentBar
+	fail bool
+}
+
+func (bar *partialCreateBar) Run(ctx context.Context, args []string) error {
+	if bar.fail {
+		bar.fail = false
+		// SketchyBar created the host, then failed before applying its click script.
+		if len(args) < 4 || args[0] != "--add" {
+			return errors.New("expected a new agent")
+		}
+		if err := bar.agentBar.Run(ctx, args[:4]); err != nil {
+			return err
+		}
+		return errors.New("interrupted creation")
+	}
+	return bar.agentBar.Run(ctx, args)
+}
+
+func TestUnitHerdrRetriesPartialCreation(t *testing.T) {
+	_, base := setupAgentItem(t, &agentCore{}, 2)
+	bar := &partialCreateBar{agentBar: base, fail: true}
+	item := items.NewHerdrItem(&agentCore{}, bar, 2)
+	_, err := item.Init(t.Context(), sketchybar.PositionRight, nil)
+	require.NoError(t, err)
+	agents := []herdr.Agent{{Address: "a", Status: "working"}}
+	require.ErrorContains(t, item.Render(t.Context(), agents, true), "interrupted creation")
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	require.Contains(t, bar.props[agentItemName("a")]["click_script"], "herdr-popup")
+	writes := bar.writes
+	require.NoError(t, item.Render(t.Context(), agents, true))
+	require.Equal(t, writes, bar.writes)
 }
 
 func TestUnitHerdrRendering(t *testing.T) {
@@ -326,7 +388,8 @@ func TestUnitHerdrOverflowPaginationAndDetails(t *testing.T) {
 	require.Contains(t, bar.props["herdr.overflow.row.0"]["label"], "t02")
 	require.NoError(t, item.Popup(t.Context(), "list", "999"))
 	require.Contains(t, bar.props["herdr.overflow.title"]["label"], "3/3")
-	require.Equal(t, "off", bar.props["herdr.overflow.row.2"]["drawing"])
+	require.Equal(t, "on", bar.props["herdr.overflow.row.2"]["drawing"], "blank rows keep the page height")
+	require.Empty(t, bar.props["herdr.overflow.row.2"]["label"])
 	require.Equal(t, "off", bar.props["herdr.overflow.next"]["drawing"])
 	core.terminal = herdr.Terminal{Address: "t23", State: "live", Status: &herdr.Status{App: "codex", State: "idle"}}
 	require.NoError(t, item.Popup(t.Context(), "details", "t23"))
@@ -375,7 +438,8 @@ func TestUnitHerdrStatusGroups(t *testing.T) {
 	require.Contains(t, bar.props["herdr.group.idle.row.0"]["click_script"], "group-details")
 	require.NoError(t, item.Popup(t.Context(), "group", "idle:1"))
 	require.Contains(t, bar.props["herdr.group.idle.row.0"]["label"], "idle10")
-	require.Equal(t, "off", bar.props["herdr.group.idle.row.2"]["drawing"])
+	require.Equal(t, "on", bar.props["herdr.group.idle.row.2"]["drawing"], "blank rows keep the page height")
+	require.Empty(t, bar.props["herdr.group.idle.row.2"]["label"])
 	core.terminal = herdr.Terminal{Address: "idle10", State: "live", Status: &herdr.Status{App: "codex", State: "idle"}}
 	require.NoError(t, item.Popup(t.Context(), "group-details", "idle:idle10"))
 	require.Equal(t, "Ready (idle)", bar.props["herdr.group.idle.row.5"]["label"])
@@ -482,9 +546,9 @@ func TestUnitHerdrLoadingSurvivesReconciliation(t *testing.T) {
 			if status == "idle" {
 				host, action, target = "herdr.group.idle", "toggle-group", "idle"
 			}
-			started, release, result := make(chan string, 1), make(chan struct{}), make(chan error, 1)
+			started, release, result := make(chan struct{}, 1), make(chan struct{}), make(chan error, 1)
 			core.before = func(ctx context.Context) {
-				started <- bar.props[host+".header"]["label"]
+				started <- struct{}{}
 				select {
 				case <-release:
 				case <-ctx.Done():
@@ -492,11 +556,17 @@ func TestUnitHerdrLoadingSurvivesReconciliation(t *testing.T) {
 			}
 			go func() { result <- item.Popup(ctx, action, target) }()
 			select {
-			case message := <-started:
-				require.Equal(t, "Loading…", message)
+			case <-started:
 			case <-time.After(2 * time.Second):
 				t.Fatal("Core lookup did not start")
 			}
+			// The callback holds the lock until the slow lookup's loading frame is visible.
+			var message string
+			require.NoError(t, herdr.WithLock(t.Context(), func() error {
+				message = bar.props[host+".header"]["label"]
+				return nil
+			}))
+			require.Equal(t, "Loading…", message)
 			reconcileCtx, stop := context.WithTimeout(t.Context(), 250*time.Millisecond)
 			defer stop()
 			require.NoError(t, item.Render(reconcileCtx, nil, true), "reconciliation must not wait for Core lookup")
